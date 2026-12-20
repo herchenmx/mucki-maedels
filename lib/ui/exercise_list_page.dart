@@ -6,6 +6,7 @@ import '../domain/weights.dart';
 import 'centered_body.dart';
 import 'exercise_form_page.dart';
 import 'exercise_page.dart';
+import 'section_card.dart';
 
 class ExerciseListPage extends StatefulWidget {
   const ExerciseListPage({super.key, required this.store});
@@ -40,19 +41,40 @@ class _ExerciseListPageState extends State<ExerciseListPage> {
     if (created != null && mounted) _open(created);
   }
 
-  Widget _tile(Exercise e, {bool useVariantLabel = false}) {
+  Widget? _oneRmLabel(Exercise e) {
     final oneRm = widget.store.settingsFor(e.id).oneRmKg;
+    return oneRm == null ? null : Text('1RM ${formatKg(oneRm)} kg');
+  }
+
+  TextStyle? get _nameStyle =>
+      Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700);
+
+  /// An exercise name at the top level: used for exercises without variants and
+  /// for the family name above its variants, so both look identical.
+  Widget _nameRow(String name, String subtitle, {Exercise? tapTarget}) {
     return ListTile(
-      title: Text(useVariantLabel ? e.variantLabel : e.name),
-      subtitle: Text('${e.equipment.label} · ${e.muscle.label}'),
-      trailing: oneRm == null ? null : Text('1RM ${formatKg(oneRm)} kg'),
+      title: Text(name, style: _nameStyle),
+      subtitle: Text(subtitle),
+      trailing: tapTarget == null ? null : _oneRmLabel(tapTarget),
+      onTap: tapTarget == null ? null : () => _open(tapTarget),
+    );
+  }
+
+  /// A variant, indented under its family name and visibly smaller than it.
+  Widget _variantRow(Exercise e) {
+    return ListTile(
+      contentPadding: const EdgeInsets.only(left: 40, right: 16),
+      dense: true,
+      title: Text(e.variantLabel),
+      trailing: _oneRmLabel(e),
       onTap: () => _open(e),
     );
   }
 
-  Widget _header(String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-        child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+  /// A group heading ("My exercises"): bigger than any exercise name below it.
+  Widget _groupHeader(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
+        child: Text(text, style: sectionTitleStyle(context)),
       );
 
   @override
@@ -89,16 +111,24 @@ class _ExerciseListPageState extends State<ExerciseListPage> {
                   ),
                 ),
                 if (custom.isNotEmpty) ...[
-                  _header('My exercises'),
-                  for (final e in custom) _tile(e),
+                  _groupHeader('My exercises'),
+                  for (final e in custom) ...[
+                    const Divider(height: 1),
+                    _nameRow(e.name, '${e.equipment.label} · ${e.muscle.label}', tapTarget: e),
+                  ],
+                  if (families.isNotEmpty) _groupHeader('Built-in exercises'),
                 ],
                 for (final entry in families.entries) ...[
                   const Divider(height: 1),
                   if (entry.value.length == 1)
-                    _tile(entry.value.single)
+                    _nameRow(
+                      entry.value.single.name,
+                      '${entry.value.single.equipment.label} · ${entry.value.single.muscle.label}',
+                      tapTarget: entry.value.single,
+                    )
                   else ...[
-                    _header(entry.key),
-                    for (final e in entry.value) _tile(e, useVariantLabel: true),
+                    _nameRow(entry.key, entry.value.first.muscle.label),
+                    for (final e in entry.value) _variantRow(e),
                   ],
                 ],
                 if (all.isEmpty)

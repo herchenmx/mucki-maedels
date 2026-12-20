@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mucki_maedels/data/app_store.dart';
@@ -14,6 +15,12 @@ Future<AppStore> pumpApp(WidgetTester tester, [Map<String, Object> initial = con
   await tester.pumpAndSettle();
   return store;
 }
+
+double sizeOf(WidgetTester tester, Finder f) =>
+    tester.renderObject<RenderParagraph>(f.first).text.style?.fontSize ?? -1;
+
+FontWeight? weightOf(WidgetTester tester, Finder f) =>
+    tester.renderObject<RenderParagraph>(f.first).text.style?.fontWeight;
 
 Future<void> openExercise(WidgetTester tester, String searchText, String tileText) async {
   await tester.enterText(find.byType(TextField).first, searchText);
@@ -211,7 +218,7 @@ void main() {
       'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":100}}',
     });
     await openExercise(tester, 'squat', 'Olympic barbell');
-    expect(find.text('Plates you have'), findsOneWidget);
+    expect(find.text('Available plates'), findsOneWidget);
     expect(find.text('20 kg bar + 25 kg per side (25 kg)'), findsNWidgets(2)); // working card + last loading row
 
     await tester.tap(find.widgetWithText(FilterChip, '25 kg'));
@@ -223,7 +230,7 @@ void main() {
   testWidgets('no plates card for dumbbells or selectorised machines', (tester) async {
     await pumpApp(tester);
     await openExercise(tester, 'lat pulldown', 'Lat pulldown');
-    expect(find.text('Plates you have'), findsNothing);
+    expect(find.text('Available plates'), findsNothing);
   });
 
   testWidgets('sled is loaded per side with plates in brackets', (tester) async {
@@ -231,8 +238,47 @@ void main() {
       'exercise_settings_v1': '{"b-leg-press-sled":{"oneRmKg":200}}',
     });
     await openExercise(tester, 'sled', 'Leg press (Sled)');
-    expect(find.text('Plates you have'), findsOneWidget);
+    expect(find.text('Available plates'), findsOneWidget);
     // 70% of 200 = 140 on a 30 kg sled -> 55 kg a side = 2x 25 + 5.
     expect(find.text('30 kg base + 55 kg per side (2× 25 kg + 5 kg)'), findsNWidgets(2)); // working card + last loading row
+  });
+
+  testWidgets('list hierarchy: group header > exercise names > variants', (tester) async {
+    await pumpApp(tester, {
+      'custom_exercises_v1': '[{"id":"c-1","name":"Zercher squat","equipment":"barbell","muscle":"quadriceps"}]',
+    });
+    final group = sizeOf(tester, find.text('My exercises'));
+    final family = sizeOf(tester, find.text('Squat')); // has variants
+    final single = sizeOf(tester, find.text('Front squat')); // no variants
+    final custom = sizeOf(tester, find.text('Zercher squat'));
+    final variant = sizeOf(tester, find.text('Olympic barbell'));
+
+    expect(find.text('Built-in exercises'), findsOneWidget);
+    // An exercise name looks the same whether or not it has variants.
+    expect(family, single);
+    expect(custom, single);
+    expect(weightOf(tester, find.text('Squat')), weightOf(tester, find.text('Front squat')));
+    // Hierarchy: group header > exercise name > variant.
+    expect(group, greaterThan(family));
+    expect(family, greaterThan(variant));
+  });
+
+  testWidgets('exercise page: every section header is bigger than what is inside it', (tester) async {
+    await pumpApp(tester, {
+      'bodyweight_kg_v1': 55.0,
+      'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":100}}',
+    });
+    await openExercise(tester, 'squat', 'Olympic barbell');
+
+    final headers = ['Your max', 'Strength level', 'Base weight', 'Available plates', 'Training mode', 'Warmup sets'];
+    final sizes = [for (final h in headers) sizeOf(tester, find.text(h))];
+    // Same style for all headers.
+    expect(sizes.toSet().length, 1, reason: '$sizes');
+    // And bigger than the highlighted values inside the cards.
+    final header = sizes.first;
+    expect(header, greaterThan(sizeOf(tester, find.text('100 kg'))));
+    expect(header, greaterThan(sizeOf(tester, find.text('20 kg'))));
+    expect(header, greaterThan(sizeOf(tester, find.text('Bodybuilding').first)));
+    expect(header, greaterThan(sizeOf(tester, find.text('Add 5 kg per side').first)));
   });
 }

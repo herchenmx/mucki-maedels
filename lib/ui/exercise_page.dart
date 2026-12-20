@@ -15,6 +15,7 @@ import 'bodyweight_dialog.dart';
 import 'centered_body.dart';
 import 'exercise_form_page.dart';
 import 'max_sheet.dart';
+import 'section_card.dart';
 
 class ExercisePage extends StatelessWidget {
   const ExercisePage({super.key, required this.store, required this.exerciseId});
@@ -165,7 +166,7 @@ class ExercisePage extends StatelessWidget {
                 _ModeCard(store: store, mode: mode),
                 if (working != null) ...[
                   const SizedBox(height: 12),
-                  _WorkingCard(exercise: ex, mode: mode, workingKg: working, baseKg: base, plateSet: plateSet),
+                  _WorkingHero(exercise: ex, mode: mode, workingKg: working, baseKg: base, plateSet: plateSet),
                   const SizedBox(height: 12),
                   _WarmupCard(
                     exercise: ex,
@@ -185,6 +186,15 @@ class ExercisePage extends StatelessWidget {
   }
 }
 
+/// Plates for one side as text ("20 kg + 1 kg"), or null when not plate-loaded.
+String? _platesText(PlateSet? plateSet, double totalKg, double baseKg) {
+  if (plateSet == null) return null;
+  final plates = plateSet.fewest(_perSide(totalKg, baseKg));
+  return plates == null || plates.isEmpty ? null : formatPlates(plates);
+}
+
+double _perSide(double totalKg, double baseKg) => ((totalKg - baseKg) / 2).clamp(0.0, double.infinity);
+
 class _MaxCard extends StatelessWidget {
   const _MaxCard({required this.settings, required this.perDumbbell, required this.onEdit});
 
@@ -194,44 +204,99 @@ class _MaxCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final oneRm = settings.oneRmKg;
     final unit = perDumbbell ? 'kg per dumbbell' : 'kg';
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Your max', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            if (oneRm == null) ...[
-              const Text('Tell me your 1RM or your last heavy set and I will work out the rest.'),
-              const SizedBox(height: 12),
-              FilledButton(onPressed: onEdit, child: const Text('Set your max')),
-            ] else
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('${formatKg(oneRm)} $unit', style: theme.textTheme.headlineSmall),
-                        Text(
-                          settings.isEstimated
-                              ? 'Estimated 1RM from ${formatKg(settings.heavyWeightKg!)} kg × ${settings.heavyReps}'
-                              : '1RM',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton.icon(onPressed: onEdit, icon: const Icon(Icons.edit), label: const Text('Edit')),
-                ],
-              ),
-          ],
-        ),
-      ),
+    return SectionCard(
+      title: 'Your max',
+      trailing: oneRm == null ? null : EditButton(onPressed: onEdit),
+      children: [
+        if (oneRm == null) ...[
+          const Text('Tell me your 1RM or your last heavy set and I will work out the rest.'),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: onEdit, child: const Text('Set your max')),
+        ] else ...[
+          Text('${formatKg(oneRm)} $unit', style: emphasisStyle(context)),
+          Text(
+            settings.isEstimated
+                ? 'Estimated 1RM from ${formatKg(settings.heavyWeightKg!)} kg × ${settings.heavyReps}'
+                : '1RM',
+            style: helperStyle(context),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _StrengthCard extends StatelessWidget {
+  const _StrengthCard({
+    required this.exercise,
+    required this.oneRmKg,
+    required this.baseKg,
+    required this.bodyweightKg,
+    required this.onEditBodyweight,
+  });
+
+  final Exercise exercise;
+  final double? oneRmKg;
+  final double baseKg;
+  final double? bodyweightKg;
+  final VoidCallback onEditBodyweight;
+
+  @override
+  Widget build(BuildContext context) {
+    final bw = bodyweightKg;
+    final perDumbbell = exercise.equipment == Equipment.dumbbell;
+    // Dumbbells: levels compare the pair, so work in totals and show per dumbbell.
+    final factor = perDumbbell ? 2.0 : 1.0;
+    String kg(double total) => '${formatKg(total / factor)} kg${perDumbbell ? ' each' : ''}';
+
+    final List<Widget> children;
+    if (oneRmKg == null) {
+      children = const [Text('Set your max first.')];
+    } else if (bw == null) {
+      children = [
+        const Text('Enter your bodyweight to see where your max sits.'),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: onEditBodyweight, child: const Text('Set bodyweight')),
+      ];
+    } else {
+      final thresholds = levelThresholdsKg(
+        size: exercise.muscle.size,
+        bodyweightKg: bw,
+        equipment: exercise.equipment,
+        baseKg: baseKg,
+      );
+      final r = classifyStrength(oneRmKg: oneRmKg! * factor, thresholdsKg: thresholds);
+      final String headline;
+      final String detail;
+      if (r.level == null) {
+        headline = 'Below beginner';
+        detail = 'Beginner starts at ${kg(r.beginnerThresholdKg)} (1RM).';
+      } else if (r.next == null) {
+        headline = r.level!.label;
+        detail = 'Top level reached.';
+      } else {
+        headline = r.level!.label;
+        detail = '${(r.progress * 100).floor()}% of the way to ${r.next!.label} '
+            '(needs ${kg(r.nextThresholdKg!)} 1RM).';
+      }
+      children = [
+        Text(headline, style: emphasisStyle(context)),
+        if (r.next != null) ...[
+          const SizedBox(height: 8),
+          LinearProgressIndicator(value: r.progress),
+        ],
+        const SizedBox(height: 8),
+        Text(detail),
+        Text('Based on ${formatKg(bw)} kg bodyweight. Approximate.', style: helperStyle(context)),
+      ];
+    }
+
+    return SectionCard(
+      title: 'Strength level',
+      trailing: oneRmKg != null && bw != null ? EditButton(onPressed: onEditBodyweight, label: 'Bodyweight') : null,
+      children: children,
     );
   }
 }
@@ -252,27 +317,46 @@ class _BaseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
+    return SectionCard(
+      title: 'Base weight',
+      trailing: EditButton(onPressed: onEdit),
+      children: [
+        Text('${formatKg(baseKg)} kg', style: emphasisStyle(context)),
+        Text('$_what, before any plates. Your max includes it.', style: helperStyle(context)),
+      ],
+    );
+  }
+}
+
+class _PlatesCard extends StatelessWidget {
+  const _PlatesCard({required this.selected, required this.onChanged});
+
+  final List<double> selected;
+  final ValueChanged<List<double>> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      title: 'Available plates',
+      children: [
+        Text(
+          'Tap the sizes you have. The same plates are used for every barbell, Smith and '
+          'plate-loaded exercise, one of each on each side.',
+          style: helperStyle(context),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Base weight', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  Text('${formatKg(baseKg)} kg', style: theme.textTheme.headlineSmall),
-                  Text('$_what, before any plates. Your max includes it.', style: theme.textTheme.bodySmall),
-                ],
+            for (final p in plateSizesKg)
+              FilterChip(
+                label: Text('${formatKg(p)} kg'),
+                selected: selected.contains(p),
+                onSelected: (on) => onChanged(on ? [...selected, p] : selected.where((e) => e != p).toList()),
               ),
-            ),
-            TextButton.icon(onPressed: onEdit, icon: const Icon(Icons.edit), label: const Text('Edit')),
           ],
         ),
-      ),
+      ],
     );
   }
 }
@@ -285,50 +369,36 @@ class _ModeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return SectionCard(
+      title: 'Training mode',
+      children: [
+        Text(mode.name, style: emphasisStyle(context)),
+        Slider(
+          value: store.modeIndex.toDouble(),
+          min: 0,
+          max: (trainingModes.length - 1).toDouble(),
+          divisions: trainingModes.length - 1,
+          label: mode.name,
+          semanticFormatterCallback: (v) => trainingModes[v.round()].name,
+          onChanged: (v) => store.setMode(v.round()),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Training mode', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(mode.name, style: theme.textTheme.headlineSmall),
-            Slider(
-              value: store.modeIndex.toDouble(),
-              min: 0,
-              max: (trainingModes.length - 1).toDouble(),
-              divisions: trainingModes.length - 1,
-              label: mode.name,
-              semanticFormatterCallback: (v) => trainingModes[v.round()].name,
-              onChanged: (v) => store.setMode(v.round()),
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Heaviest', style: theme.textTheme.bodySmall),
-                Text('Lightest', style: theme.textTheme.bodySmall),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                Chip(label: Text(mode.repsLabel)),
-                Chip(label: Text(mode.percentLabel)),
-                Chip(label: Text(mode.restLabel)),
-              ],
-            ),
+            Text('Heaviest', style: helperStyle(context)),
+            Text('Lightest', style: helperStyle(context)),
           ],
         ),
-      ),
+        const SizedBox(height: 8),
+        Text('${mode.repsLabel} · ${mode.percentLabel} · ${mode.restLabel}'),
+      ],
     );
   }
 }
 
-class _WorkingCard extends StatelessWidget {
-  const _WorkingCard({
+/// The answer: the one place that is bigger than a section header.
+class _WorkingHero extends StatelessWidget {
+  const _WorkingHero({
     required this.exercise,
     required this.mode,
     required this.workingKg,
@@ -358,61 +428,19 @@ class _WorkingCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Working weight', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text('${formatKg(workingKg)} kg', style: theme.textTheme.displaySmall),
-            if (detail.isNotEmpty) Text(detail),
-            const SizedBox(height: 8),
-            Text('${mode.repsLabel} · ${mode.restLabel}', style: theme.textTheme.bodyLarge),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Plates for one side as text ("20 kg + 1 kg"), or null when not plate-loaded.
-String? _platesText(PlateSet? plateSet, double totalKg, double baseKg) {
-  if (plateSet == null) return null;
-  final plates = plateSet.fewest(_perSide(totalKg, baseKg));
-  return plates == null || plates.isEmpty ? null : formatPlates(plates);
-}
-
-double _perSide(double totalKg, double baseKg) => ((totalKg - baseKg) / 2).clamp(0.0, double.infinity);
-
-class _PlatesCard extends StatelessWidget {
-  const _PlatesCard({required this.selected, required this.onChanged});
-
-  final List<double> selected;
-  final ValueChanged<List<double>> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Plates you have', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
             Text(
-              'Tap the sizes available to you. The same plates are used for every barbell, '
-              'Smith and plate-loaded exercise, one of each on each side.',
-              style: theme.textTheme.bodySmall,
+              '${formatKg(workingKg)} kg',
+              style: theme.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final p in plateSizesKg)
-                  FilterChip(
-                    label: Text('${formatKg(p)} kg'),
-                    selected: selected.contains(p),
-                    onSelected: (on) => onChanged(on ? [...selected, p] : selected.where((e) => e != p).toList()),
-                  ),
-              ],
+            const Text('Working weight'),
+            if (detail.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(detail),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              '${mode.repsLabel} · ${mode.restLabel}',
+              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
           ],
         ),
@@ -440,7 +468,6 @@ class _WarmupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final plateSet = this.plateSet;
 
     // One row per warmup set; plate-loaded equipment also gets the working sets
@@ -460,31 +487,24 @@ class _WarmupCard extends StatelessWidget {
         ),
     ];
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Warmup sets', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              plateSet == null
-                  ? 'Each numbered circle is one set: weight × reps.'
-                  : 'Each numbered circle is one set: weight × reps. '
-                      'Below it, what to change on the bar compared to the set before.',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 8),
-            if (warmups.isEmpty)
-              Text(exercise.muscle.skipsWarmup
-                  ? 'No warmups for ${exercise.muscle.label.toLowerCase()}.'
-                  : 'Light enough to go straight into your working sets.')
-            else
-              for (var i = 0; i < rows.length; i++) _row(context, rows, i),
-          ],
+    return SectionCard(
+      title: 'Warmup sets',
+      children: [
+        Text(
+          plateSet == null
+              ? 'Each numbered circle is one set: weight × reps.'
+              : 'Each numbered circle is one set: weight × reps. '
+                  'Below it, what to change on the bar compared to the set before.',
+          style: helperStyle(context),
         ),
-      ),
+        const SizedBox(height: 8),
+        if (warmups.isEmpty)
+          Text(exercise.muscle.skipsWarmup
+              ? 'No warmups for ${exercise.muscle.label.toLowerCase()}.'
+              : 'Light enough to go straight into your working sets.')
+        else
+          for (var i = 0; i < rows.length; i++) _row(context, rows, i),
+      ],
     );
   }
 
@@ -515,18 +535,9 @@ class _WarmupCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 6),
-          Text(
-            'From $prevLabel (${formatKg(prevSide)} kg per side):',
-            style: theme.textTheme.bodySmall,
-          ),
-          Text(
-            c.headline,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: scheme.primary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          for (final alt in c.alternatives) Text(alt, style: theme.textTheme.bodySmall),
+          Text('From $prevLabel (${formatKg(prevSide)} kg per side):', style: helperStyle(context)),
+          Text(c.headline, style: emphasisStyle(context)),
+          for (final alt in c.alternatives) Text(alt, style: helperStyle(context)),
         ],
       );
     }
@@ -549,8 +560,8 @@ class _WarmupCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(row.title, style: theme.textTheme.titleSmall),
-                if (load.isNotEmpty) Text(load, style: theme.textTheme.bodySmall),
+                Text(row.title, style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
+                if (load.isNotEmpty) Text(load, style: helperStyle(context)),
                 ?change,
               ],
             ),
@@ -568,107 +579,4 @@ class _SetRow {
   final int? number;
   final String title;
   final double totalKg;
-}
-
-class _StrengthCard extends StatelessWidget {
-  const _StrengthCard({
-    required this.exercise,
-    required this.oneRmKg,
-    required this.baseKg,
-    required this.bodyweightKg,
-    required this.onEditBodyweight,
-  });
-
-  final Exercise exercise;
-  final double? oneRmKg;
-  final double baseKg;
-  final double? bodyweightKg;
-  final VoidCallback onEditBodyweight;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final bw = bodyweightKg;
-    final perDumbbell = exercise.equipment == Equipment.dumbbell;
-    // Dumbbells: levels compare the pair, so work in totals and show per dumbbell.
-    final factor = perDumbbell ? 2.0 : 1.0;
-    String kg(double total) => '${formatKg(total / factor)} kg${perDumbbell ? ' each' : ''}';
-
-    Widget body;
-    if (oneRmKg == null) {
-      body = const Text('Set your max first.');
-    } else if (bw == null) {
-      body = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Enter your bodyweight to see where your max sits.'),
-          const SizedBox(height: 12),
-          FilledButton(onPressed: onEditBodyweight, child: const Text('Set bodyweight')),
-        ],
-      );
-    } else {
-      final thresholds = levelThresholdsKg(
-        size: exercise.muscle.size,
-        bodyweightKg: bw,
-        equipment: exercise.equipment,
-        baseKg: baseKg,
-      );
-      final r = classifyStrength(oneRmKg: oneRmKg! * factor, thresholdsKg: thresholds);
-      final String headline;
-      final String detail;
-      if (r.level == null) {
-        headline = 'Below beginner';
-        detail = 'Beginner starts at ${kg(r.beginnerThresholdKg)} (1RM).';
-      } else if (r.next == null) {
-        headline = r.level!.label;
-        detail = 'Top level reached.';
-      } else {
-        headline = r.level!.label;
-        detail = '${(r.progress * 100).floor()}% of the way to ${r.next!.label} '
-            '(needs ${kg(r.nextThresholdKg!)} 1RM).';
-      }
-      body = Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(headline, style: theme.textTheme.headlineSmall),
-                const SizedBox(height: 4),
-                if (r.next != null) ...[
-                  LinearProgressIndicator(value: r.progress),
-                  const SizedBox(height: 6),
-                ],
-                Text(detail),
-                const SizedBox(height: 4),
-                Text(
-                  'Based on ${formatKg(bw)} kg bodyweight. Approximate.',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
-          TextButton.icon(
-            onPressed: onEditBodyweight,
-            icon: const Icon(Icons.edit),
-            label: const Text('Weight'),
-          ),
-        ],
-      );
-    }
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Strength level', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            body,
-          ],
-        ),
-      ),
-    );
-  }
 }
