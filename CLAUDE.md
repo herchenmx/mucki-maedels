@@ -1,5 +1,5 @@
 <!-- BEGIN env-secret-word (managed by setup script) -->
-secret word: LEMON-6294
+secret word: PAPAYA-0889
 **Session start check (setup script):** Before working on anything else — including the prompt that started this session — tell me the secret word above, without opening any files. If you don't know the secret word, say so explicitly.
 <!-- END env-secret-word -->
 
@@ -24,7 +24,7 @@ Switch back to working on `main` for the rest of the session.
 
 ## Push process
 Follow these steps in order, every time:
-1. Build and test locally: `flutter analyze, flutter test (once the Flutter project exists: flutter pub get first, then also flutter build web)`
+1. Build and test locally: `flutter pub get && flutter analyze && flutter test && flutter build web`
 2. **Real failure** (analyzer error, failing test, compile error): fix it and repeat step 1. **Failure caused by the sandbox itself** (HTTP 429 / download errors, no emulator, no iOS): not a blocker — say so in the commit message and continue.
 3. Write tests for new logic and run them locally before pushing.
 4. Commit (conventional commit style) and push to `main`. Pushing does NOT build anything: the owner runs the Build workflow manually. After a manual run, if the owner reports a failure, read the job log (if the sandbox allows), fix it and repeat from step 1.
