@@ -43,16 +43,46 @@ class _ExerciseListPageState extends State<ExerciseListPage> {
 
   Widget? _oneRmLabel(Exercise e) {
     final oneRm = widget.store.settingsFor(e.id).oneRmKg;
-    return oneRm == null ? null : Text('1RM ${formatKg(oneRm)} kg');
+    if (oneRm == null) return null;
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(20)),
+      child: Text(
+        '1RM ${formatKg(oneRm)} kg',
+        style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w700, fontSize: 13),
+      ),
+    );
   }
 
   TextStyle? get _nameStyle =>
       Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700);
 
+  /// Arch-shaped badge (the app's signature shape) holding a dumbbell.
+  Widget _badge() {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: 44,
+      height: 52,
+      decoration: BoxDecoration(
+        color: scheme.secondary,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(22),
+          topRight: Radius.circular(22),
+          bottomLeft: Radius.circular(10),
+          bottomRight: Radius.circular(10),
+        ),
+      ),
+      child: Icon(Icons.fitness_center, color: scheme.primary, size: 22),
+    );
+  }
+
   /// An exercise name at the top level: used for exercises without variants and
   /// for the family name above its variants, so both look identical.
   Widget _nameRow(String name, String subtitle, {Exercise? tapTarget}) {
     return ListTile(
+      contentPadding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      leading: _badge(),
       title: Text(name, style: _nameStyle),
       subtitle: Text(subtitle),
       trailing: tapTarget == null ? null : _oneRmLabel(tapTarget),
@@ -63,7 +93,7 @@ class _ExerciseListPageState extends State<ExerciseListPage> {
   /// A variant, indented under its family name and visibly smaller than it.
   Widget _variantRow(Exercise e) {
     return ListTile(
-      contentPadding: const EdgeInsets.only(left: 40, right: 16),
+      contentPadding: const EdgeInsets.only(left: 76, right: 16),
       dense: true,
       title: Text(e.variantLabel),
       trailing: _oneRmLabel(e),
@@ -73,72 +103,106 @@ class _ExerciseListPageState extends State<ExerciseListPage> {
 
   /// A group heading ("My exercises"): bigger than any exercise name below it.
   Widget _groupHeader(String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
+        padding: const EdgeInsets.fromLTRB(24, 28, 24, 8),
         child: Text(text, style: sectionTitleStyle(context)),
       );
+
+  Widget _card(List<Widget> rows) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+        child: Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: rows),
+        ),
+      );
+
+  Widget _header() {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 32, 24, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'LIFT · LOG · LEVEL UP',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 2,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Mucki Mädels',
+            style: theme.textTheme.displayMedium?.copyWith(height: 1.0),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Mucki Mädels 💪')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _createCustom,
         icon: const Icon(Icons.add),
         label: const Text('Custom exercise'),
       ),
-      body: CenteredBody(
-        child: ListenableBuilder(
-          listenable: widget.store,
-          builder: (context, _) {
-            final all = widget.store.allExercises.where(_matches).toList();
-            final custom = all.where((e) => e.isCustom).toList();
-            final families = <String, List<Exercise>>{};
-            for (final e in all.where((e) => !e.isCustom)) {
-              (families[e.family ?? e.name] ??= []).add(e);
-            }
-            return ListView(
-              padding: const EdgeInsets.only(bottom: 96),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: TextField(
-                    onChanged: (v) => setState(() => _query = v),
-                    decoration: const InputDecoration(
-                      hintText: 'Search exercises',
-                      prefixIcon: Icon(Icons.search),
-                      border: OutlineInputBorder(),
+      body: SafeArea(
+        child: CenteredBody(
+          child: ListenableBuilder(
+            listenable: widget.store,
+            builder: (context, _) {
+              final all = widget.store.allExercises.where(_matches).toList();
+              final custom = all.where((e) => e.isCustom).toList();
+              final families = <String, List<Exercise>>{};
+              for (final e in all.where((e) => !e.isCustom)) {
+                (families[e.family ?? e.name] ??= []).add(e);
+              }
+              return ListView(
+                padding: const EdgeInsets.only(bottom: 110),
+                children: [
+                  _header(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+                    child: TextField(
+                      onChanged: (v) => setState(() => _query = v),
+                      decoration: const InputDecoration(
+                        hintText: 'Search exercises',
+                        prefixIcon: Icon(Icons.search),
+                      ),
                     ),
                   ),
-                ),
-                if (custom.isNotEmpty) ...[
-                  _groupHeader('My exercises'),
-                  for (final e in custom) ...[
-                    const Divider(height: 1),
-                    _nameRow(e.name, '${e.equipment.label} · ${e.muscle.label}', tapTarget: e),
+                  if (custom.isNotEmpty) ...[
+                    _groupHeader('My exercises'),
+                    for (final e in custom)
+                      _card([_nameRow(e.name, '${e.equipment.label} · ${e.muscle.label}', tapTarget: e)]),
+                    if (families.isNotEmpty) _groupHeader('Built-in exercises'),
                   ],
-                  if (families.isNotEmpty) _groupHeader('Built-in exercises'),
+                  for (final entry in families.entries)
+                    if (entry.value.length == 1)
+                      _card([
+                        _nameRow(
+                          entry.value.single.name,
+                          '${entry.value.single.equipment.label} · ${entry.value.single.muscle.label}',
+                          tapTarget: entry.value.single,
+                        ),
+                      ])
+                    else
+                      _card([
+                        _nameRow(entry.key, entry.value.first.muscle.label),
+                        for (final e in entry.value) _variantRow(e),
+                        const SizedBox(height: 6),
+                      ]),
+                  if (all.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Center(child: Text('No exercise found. Create your own with the button below.')),
+                    ),
                 ],
-                for (final entry in families.entries) ...[
-                  const Divider(height: 1),
-                  if (entry.value.length == 1)
-                    _nameRow(
-                      entry.value.single.name,
-                      '${entry.value.single.equipment.label} · ${entry.value.single.muscle.label}',
-                      tapTarget: entry.value.single,
-                    )
-                  else ...[
-                    _nameRow(entry.key, entry.value.first.muscle.label),
-                    for (final e in entry.value) _variantRow(e),
-                  ],
-                ],
-                if (all.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Center(child: Text('No exercise found. Create your own with the button below.')),
-                  ),
-              ],
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );

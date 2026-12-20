@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'data/app_store.dart';
+import 'theme.dart';
 import 'ui/exercise_list_page.dart';
 
 Future<void> main() async {
@@ -17,10 +18,8 @@ class MuckiApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Mucki Mädels',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.pink),
-        useMaterial3: true,
-      ),
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
       home: ExerciseListPage(store: store),
     );
   }

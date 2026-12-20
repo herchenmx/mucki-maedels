@@ -113,7 +113,20 @@ class ExercisePage extends StatelessWidget {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(ex.name),
+            toolbarHeight: 72,
+            leadingWidth: 72,
+            leading: Padding(
+              padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
+              child: IconButton.filled(
+                style: IconButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.secondary,
+                  foregroundColor: Theme.of(context).colorScheme.onSecondary,
+                ),
+                tooltip: 'Back',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            ),
             actions: [
               if (ex.isCustom)
                 PopupMenuButton<String>(
@@ -127,8 +140,15 @@ class ExercisePage extends StatelessWidget {
           ),
           body: CenteredBody(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
               children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+                  child: Text(
+                    ex.name,
+                    style: Theme.of(context).textTheme.displaySmall?.copyWith(height: 1.05),
+                  ),
+                ),
                 Wrap(
                   spacing: 8,
                   children: [
