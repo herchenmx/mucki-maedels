@@ -1,0 +1,370 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/app_store.dart';
+import '../domain/equipment.dart';
+import '../domain/exercise.dart';
+import '../domain/exercise_settings.dart';
+import '../domain/load_description.dart';
+import '../domain/training_mode.dart';
+import '../domain/warmup.dart';
+import '../domain/weights.dart';
+import 'base_dialog.dart';
+import 'centered_body.dart';
+import 'exercise_form_page.dart';
+import 'max_sheet.dart';
+
+class ExercisePage extends StatelessWidget {
+  const ExercisePage({super.key, required this.store, required this.exerciseId});
+
+  final AppStore store;
+  final String exerciseId;
+
+  Exercise? _find() {
+    for (final e in store.allExercises) {
+      if (e.id == exerciseId) return e;
+    }
+    return null;
+  }
+
+  Future<void> _editMax(BuildContext context, Exercise ex, ExerciseSettings s) async {
+    final updated = await showMaxSheet(
+      context,
+      current: s,
+      perDumbbell: ex.equipment == Equipment.dumbbell,
+    );
+    if (updated != null) await store.saveSettings(ex.id, updated);
+  }
+
+  Future<void> _editBase(BuildContext context, Exercise ex, ExerciseSettings s, double base) async {
+    final updated = await showBaseDialog(
+      context,
+      title: 'Base weight',
+      current: base,
+      options: ex.quickBaseOptions,
+    );
+    if (updated != null) await store.saveSettings(ex.id, s.withBase(updated));
+  }
+
+  Future<void> _edit(BuildContext context, Exercise ex) async {
+    await Navigator.of(context).push<Exercise>(
+      MaterialPageRoute<Exercise>(builder: (_) => ExerciseFormPage(store: store, existing: ex)),
+    );
+  }
+
+  Future<void> _delete(BuildContext context, Exercise ex) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete exercise?'),
+        content: Text('"${ex.name}" and its saved max will be removed from this device.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await store.deleteCustom(ex.id);
+      if (context.mounted) Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final ex = _find();
+        if (ex == null) {
+          return Scaffold(appBar: AppBar(), body: const Center(child: Text('Exercise not found.')));
+        }
+        final s = store.settingsFor(ex.id);
+        final base = ex.equipment.hasBase ? (s.baseKg ?? ex.defaultBaseKg) : 0.0;
+        final mode = store.mode;
+        final oneRm = s.oneRmKg;
+        final working = oneRm == null
+            ? null
+            : workingWeightKg(oneRmKg: oneRm, mode: mode, equipment: ex.equipment, baseKg: base);
+        final warmups = working == null
+            ? const <WarmupSet>[]
+            : suggestWarmups(muscle: ex.muscle, equipment: ex.equipment, workingKg: working, baseKg: base);
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(ex.name),
+            actions: [
+              if (ex.isCustom)
+                PopupMenuButton<String>(
+                  onSelected: (v) => v == 'edit' ? _edit(context, ex) : _delete(context, ex),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('Edit')),
+                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  ],
+                ),
+            ],
+          ),
+          body: CenteredBody(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    Chip(label: Text(ex.equipment.label)),
+                    Chip(label: Text('${ex.muscle.label} · ${ex.muscle.size.name}')),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _MaxCard(
+                  settings: s,
+                  perDumbbell: ex.equipment == Equipment.dumbbell,
+                  onEdit: () => _editMax(context, ex, s),
+                ),
+                if (ex.equipment.hasBase) ...[
+                  const SizedBox(height: 12),
+                  _BaseCard(
+                    equipment: ex.equipment,
+                    baseKg: base,
+                    onEdit: () => _editBase(context, ex, s, base),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                _ModeCard(store: store, mode: mode),
+                if (working != null) ...[
+                  const SizedBox(height: 12),
+                  _WorkingCard(exercise: ex, mode: mode, workingKg: working, baseKg: base),
+                  const SizedBox(height: 12),
+                  _WarmupCard(exercise: ex, warmups: warmups, baseKg: base),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _MaxCard extends StatelessWidget {
+  const _MaxCard({required this.settings, required this.perDumbbell, required this.onEdit});
+
+  final ExerciseSettings settings;
+  final bool perDumbbell;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final oneRm = settings.oneRmKg;
+    final unit = perDumbbell ? 'kg per dumbbell' : 'kg';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Your max', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            if (oneRm == null) ...[
+              const Text('Tell me your 1RM or your last heavy set and I will work out the rest.'),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: onEdit, child: const Text('Set your max')),
+            ] else
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${formatKg(oneRm)} $unit', style: theme.textTheme.headlineSmall),
+                        Text(
+                          settings.isEstimated
+                              ? 'Estimated 1RM from ${formatKg(settings.heavyWeightKg!)} kg × ${settings.heavyReps}'
+                              : '1RM',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton.icon(onPressed: onEdit, icon: const Icon(Icons.edit), label: const Text('Edit')),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BaseCard extends StatelessWidget {
+  const _BaseCard({required this.equipment, required this.baseKg, required this.onEdit});
+
+  final Equipment equipment;
+  final double baseKg;
+  final VoidCallback onEdit;
+
+  String get _what => switch (equipment) {
+        Equipment.barbell => 'The empty bar',
+        Equipment.smith => 'The Smith carriage',
+        Equipment.plateLoaded => 'The sled or carriage',
+        _ => "The machine's starting weight",
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Base weight', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 4),
+                  Text('${formatKg(baseKg)} kg', style: theme.textTheme.headlineSmall),
+                  Text('$_what, before any plates. Your max includes it.', style: theme.textTheme.bodySmall),
+                ],
+              ),
+            ),
+            TextButton.icon(onPressed: onEdit, icon: const Icon(Icons.edit), label: const Text('Edit')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeCard extends StatelessWidget {
+  const _ModeCard({required this.store, required this.mode});
+
+  final AppStore store;
+  final TrainingMode mode;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Training mode', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(mode.name, style: theme.textTheme.headlineSmall),
+            Slider(
+              value: store.modeIndex.toDouble(),
+              min: 0,
+              max: (trainingModes.length - 1).toDouble(),
+              divisions: trainingModes.length - 1,
+              label: mode.name,
+              semanticFormatterCallback: (v) => trainingModes[v.round()].name,
+              onChanged: (v) => store.setMode(v.round()),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Heaviest', style: theme.textTheme.bodySmall),
+                Text('Lightest', style: theme.textTheme.bodySmall),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                Chip(label: Text(mode.repsLabel)),
+                Chip(label: Text(mode.percentLabel)),
+                Chip(label: Text(mode.restLabel)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkingCard extends StatelessWidget {
+  const _WorkingCard({
+    required this.exercise,
+    required this.mode,
+    required this.workingKg,
+    required this.baseKg,
+  });
+
+  final Exercise exercise;
+  final TrainingMode mode;
+  final double workingKg;
+  final double baseKg;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final detail = describeLoad(totalKg: workingKg, equipment: exercise.equipment, baseKg: baseKg);
+    return Card(
+      color: theme.colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Working weight', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text('${formatKg(workingKg)} kg', style: theme.textTheme.displaySmall),
+            if (detail.isNotEmpty) Text(detail),
+            const SizedBox(height: 8),
+            Text('${mode.repsLabel} · ${mode.restLabel}', style: theme.textTheme.bodyLarge),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WarmupCard extends StatelessWidget {
+  const _WarmupCard({required this.exercise, required this.warmups, required this.baseKg});
+
+  final Exercise exercise;
+  final List<WarmupSet> warmups;
+  final double baseKg;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Warmups', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            if (warmups.isEmpty)
+              Text(exercise.muscle.skipsWarmup
+                  ? 'No warmups for ${exercise.muscle.label.toLowerCase()}.'
+                  : 'Light enough to go straight into your working sets.')
+            else
+              for (var i = 0; i < warmups.length; i++)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  leading: CircleAvatar(radius: 14, child: Text('${i + 1}')),
+                  title: Text('${formatKg(warmups[i].weightKg)} kg × ${warmups[i].reps}'),
+                  subtitle: Builder(builder: (_) {
+                    final d = describeLoad(
+                      totalKg: warmups[i].weightKg,
+                      equipment: exercise.equipment,
+                      baseKg: baseKg,
+                    );
+                    return d.isEmpty ? const SizedBox.shrink() : Text(d);
+                  }),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+}
