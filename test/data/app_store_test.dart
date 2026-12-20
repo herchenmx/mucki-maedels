@@ -69,14 +69,23 @@ void main() {
     expect(reloaded.settingsFor(ex.id).oneRmKg, isNull);
   });
 
+  test('bodyweight persists', () async {
+    final store = await freshStore();
+    expect(store.bodyweightKg, isNull);
+    await store.setBodyweight(55.5);
+    expect(AppStore(await SharedPreferences.getInstance()).bodyweightKg, 55.5);
+  });
+
   test('corrupt stored data does not crash and falls back to defaults', () async {
     final store = await freshStore({
       'custom_exercises_v1': '{not json',
       'exercise_settings_v1': '[[[',
       'training_mode_v1': 99,
+      'bodyweight_kg_v1': 5.0,
     });
     expect(store.customExercises, isEmpty);
     expect(store.modeIndex, 2);
+    expect(store.bodyweightKg, isNull);
   });
 
   test('an unreadable custom entry is skipped, the rest are kept', () async {

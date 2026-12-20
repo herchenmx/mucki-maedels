@@ -153,4 +153,41 @@ void main() {
     expect(find.text('My exercises'), findsOneWidget);
     expect(find.text('Landmine press'), findsOneWidget);
   });
+
+  testWidgets('strength level: needs bodyweight, then places the max', (tester) async {
+    final store = await pumpApp(tester, {
+      'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":60}}',
+    });
+    await openExercise(tester, 'squat', 'Olympic barbell');
+    expect(find.text('Strength level'), findsOneWidget);
+    expect(find.text('Set bodyweight'), findsOneWidget);
+
+    await tester.tap(find.text('Set bodyweight'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '55');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(store.bodyweightKg, 55);
+    expect(find.text('Novice'), findsOneWidget);
+    expect(find.text('47% of the way to Intermediate (needs 71.5 kg 1RM).'), findsOneWidget);
+  });
+
+  testWidgets('strength level without a max asks for the max first', (tester) async {
+    await pumpApp(tester, {'bodyweight_kg_v1': 55.0});
+    await openExercise(tester, 'squat', 'Olympic barbell');
+    expect(find.text('Set your max first.'), findsOneWidget);
+  });
+
+  testWidgets('dumbbell levels compare the pair but show per dumbbell', (tester) async {
+    await pumpApp(tester, {
+      'bodyweight_kg_v1': 60.0,
+      // Chest is medium: thresholds 18/33/48/63/78 for the pair. 12 kg each = 24 total.
+      'exercise_settings_v1': '{"b-bench-press-dumbbells":{"oneRmKg":12}}',
+    });
+    await openExercise(tester, 'bench press', 'Dumbbells');
+    expect(find.text('Beginner'), findsOneWidget);
+    expect(find.text('40% of the way to Novice (needs 16.5 kg each 1RM).'), findsOneWidget);
+  });
 }

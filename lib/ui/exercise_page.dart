@@ -5,10 +5,12 @@ import '../domain/equipment.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_settings.dart';
 import '../domain/load_description.dart';
+import '../domain/strength_level.dart';
 import '../domain/training_mode.dart';
 import '../domain/warmup.dart';
 import '../domain/weights.dart';
 import 'base_dialog.dart';
+import 'bodyweight_dialog.dart';
 import 'centered_body.dart';
 import 'exercise_form_page.dart';
 import 'max_sheet.dart';
@@ -43,6 +45,11 @@ class ExercisePage extends StatelessWidget {
       options: ex.quickBaseOptions,
     );
     if (updated != null) await store.saveSettings(ex.id, s.withBase(updated));
+  }
+
+  Future<void> _editBodyweight(BuildContext context) async {
+    final bw = await showBodyweightDialog(context, current: store.bodyweightKg);
+    if (bw != null) await store.setBodyweight(bw);
   }
 
   Future<void> _edit(BuildContext context, Exercise ex) async {
@@ -119,6 +126,14 @@ class ExercisePage extends StatelessWidget {
                   settings: s,
                   perDumbbell: ex.equipment == Equipment.dumbbell,
                   onEdit: () => _editMax(context, ex, s),
+                ),
+                const SizedBox(height: 12),
+                _StrengthCard(
+                  exercise: ex,
+                  oneRmKg: oneRm,
+                  baseKg: base,
+                  bodyweightKg: store.bodyweightKg,
+                  onEditBodyweight: () => _editBodyweight(context),
                 ),
                 if (ex.equipment.hasBase) ...[
                   const SizedBox(height: 12),
@@ -362,6 +377,109 @@ class _WarmupCard extends StatelessWidget {
                     return d.isEmpty ? const SizedBox.shrink() : Text(d);
                   }),
                 ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StrengthCard extends StatelessWidget {
+  const _StrengthCard({
+    required this.exercise,
+    required this.oneRmKg,
+    required this.baseKg,
+    required this.bodyweightKg,
+    required this.onEditBodyweight,
+  });
+
+  final Exercise exercise;
+  final double? oneRmKg;
+  final double baseKg;
+  final double? bodyweightKg;
+  final VoidCallback onEditBodyweight;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bw = bodyweightKg;
+    final perDumbbell = exercise.equipment == Equipment.dumbbell;
+    // Dumbbells: levels compare the pair, so work in totals and show per dumbbell.
+    final factor = perDumbbell ? 2.0 : 1.0;
+    String kg(double total) => '${formatKg(total / factor)} kg${perDumbbell ? ' each' : ''}';
+
+    Widget body;
+    if (oneRmKg == null) {
+      body = const Text('Set your max first.');
+    } else if (bw == null) {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Enter your bodyweight to see where your max sits.'),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: onEditBodyweight, child: const Text('Set bodyweight')),
+        ],
+      );
+    } else {
+      final thresholds = levelThresholdsKg(
+        size: exercise.muscle.size,
+        bodyweightKg: bw,
+        equipment: exercise.equipment,
+        baseKg: baseKg,
+      );
+      final r = classifyStrength(oneRmKg: oneRmKg! * factor, thresholdsKg: thresholds);
+      final String headline;
+      final String detail;
+      if (r.level == null) {
+        headline = 'Below beginner';
+        detail = 'Beginner starts at ${kg(r.beginnerThresholdKg)} (1RM).';
+      } else if (r.next == null) {
+        headline = r.level!.label;
+        detail = 'Top level reached.';
+      } else {
+        headline = r.level!.label;
+        detail = '${(r.progress * 100).floor()}% of the way to ${r.next!.label} '
+            '(needs ${kg(r.nextThresholdKg!)} 1RM).';
+      }
+      body = Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(headline, style: theme.textTheme.headlineSmall),
+                const SizedBox(height: 4),
+                if (r.next != null) ...[
+                  LinearProgressIndicator(value: r.progress),
+                  const SizedBox(height: 6),
+                ],
+                Text(detail),
+                const SizedBox(height: 4),
+                Text(
+                  'Based on ${formatKg(bw)} kg bodyweight. Approximate.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          TextButton.icon(
+            onPressed: onEditBodyweight,
+            icon: const Icon(Icons.edit),
+            label: const Text('Weight'),
+          ),
+        ],
+      );
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Strength level', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            body,
           ],
         ),
       ),

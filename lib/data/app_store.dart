@@ -19,15 +19,18 @@ class AppStore extends ChangeNotifier {
   static const _customKey = 'custom_exercises_v1';
   static const _settingsKey = 'exercise_settings_v1';
   static const _modeKey = 'training_mode_v1';
+  static const _bodyweightKey = 'bodyweight_kg_v1';
 
   final SharedPreferences _prefs;
   List<Exercise> _custom = [];
   final Map<String, ExerciseSettings> _settings = {};
   int _modeIndex = 2;
+  double? _bodyweightKg;
 
   List<Exercise> get customExercises => List.unmodifiable(_custom);
   List<Exercise> get allExercises => [...builtInExercises, ..._custom];
   int get modeIndex => _modeIndex;
+  double? get bodyweightKg => _bodyweightKg;
   TrainingMode get mode => trainingModes[_modeIndex];
 
   ExerciseSettings settingsFor(String exerciseId) => _settings[exerciseId] ?? const ExerciseSettings();
@@ -45,6 +48,8 @@ class AppStore extends ChangeNotifier {
         // Corrupt data: start clean rather than crash on launch.
       }
     }
+    final bw = _prefs.getDouble(_bodyweightKey);
+    if (bw != null && bw >= 20 && bw <= 400) _bodyweightKg = bw;
     final m = _prefs.getInt(_modeKey);
     if (m != null && m >= 0 && m < trainingModes.length) _modeIndex = m;
   }
@@ -63,6 +68,12 @@ class AppStore extends ChangeNotifier {
     _modeIndex = index.clamp(0, trainingModes.length - 1);
     notifyListeners();
     await _prefs.setInt(_modeKey, _modeIndex);
+  }
+
+  Future<void> setBodyweight(double kg) async {
+    _bodyweightKg = kg;
+    notifyListeners();
+    await _prefs.setDouble(_bodyweightKey, kg);
   }
 
   Future<void> saveSettings(String exerciseId, ExerciseSettings settings) async {
