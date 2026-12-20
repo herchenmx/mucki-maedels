@@ -445,14 +445,19 @@ class _WarmupCard extends StatelessWidget {
 
     // One row per warmup set; plate-loaded equipment also gets the working sets
     // as the last row so the final jump is explained too.
-    final rows = <({String title, double totalKg})>[
+    final rows = <_SetRow>[
       for (var i = 0; i < warmups.length; i++)
-        (
-          title: 'Set ${i + 1} · ${formatKg(warmups[i].weightKg)} kg × ${warmups[i].reps} reps',
+        _SetRow(
+          number: i + 1,
+          title: '${formatKg(warmups[i].weightKg)} kg × ${warmups[i].reps} reps',
           totalKg: warmups[i].weightKg,
         ),
       if (warmups.isNotEmpty && plateSet != null)
-        (title: 'Working sets · ${formatKg(workingKg)} kg × ${mode.repsLabel}', totalKg: workingKg),
+        _SetRow(
+          number: null,
+          title: 'Working sets · ${formatKg(workingKg)} kg × ${mode.repsLabel}',
+          totalKg: workingKg,
+        ),
     ];
 
     return Card(
@@ -461,10 +466,13 @@ class _WarmupCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Warmups', style: theme.textTheme.titleMedium),
+            Text('Warmup sets', style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(
-              plateSet == null ? 'Set number · weight × reps' : 'Set number · weight × reps, and what to change on each side',
+              plateSet == null
+                  ? 'Each numbered circle is one set: weight × reps.'
+                  : 'Each numbered circle is one set: weight × reps. '
+                      'Below it, what to change on the bar compared to the set before.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
@@ -473,51 +481,93 @@ class _WarmupCard extends StatelessWidget {
                   ? 'No warmups for ${exercise.muscle.label.toLowerCase()}.'
                   : 'Light enough to go straight into your working sets.')
             else
-              for (var i = 0; i < rows.length; i++)
-                _row(context, rows[i].title, rows[i].totalKg, i == 0 ? 0 : rows[i - 1].totalKg),
+              for (var i = 0; i < rows.length; i++) _row(context, rows, i),
           ],
         ),
       ),
     );
   }
 
-  Widget _row(BuildContext context, String title, double totalKg, double previousTotalKg) {
+  Widget _row(BuildContext context, List<_SetRow> rows, int i) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final row = rows[i];
     final plateSet = this.plateSet;
     final load = describeLoad(
-      totalKg: totalKg,
+      totalKg: row.totalKg,
       equipment: exercise.equipment,
       baseKg: baseKg,
-      platesText: _platesText(plateSet, totalKg, baseKg),
+      platesText: _platesText(plateSet, row.totalKg, baseKg),
     );
-    final change = plateSet == null
-        ? null
-        : describePlateChange(
-            fromPerSideKg: previousTotalKg == 0 ? 0 : _perSide(previousTotalKg, baseKg),
-            toPerSideKg: _perSide(totalKg, baseKg),
-            plates: plateSet,
-          );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
+
+    // The very first set starts from the empty bar, so there is nothing to change.
+    Widget? change;
+    if (plateSet != null && i > 0) {
+      final prev = rows[i - 1];
+      final prevLabel = prev.number == null ? 'the set before' : 'set ${prev.number}';
+      final prevSide = _perSide(prev.totalKg, baseKg);
+      final c = describePlateChange(
+        fromPerSideKg: prevSide,
+        toPerSideKg: _perSide(row.totalKg, baseKg),
+        plates: plateSet,
+      );
+      change = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: theme.textTheme.titleSmall),
-          if (load.isNotEmpty) Text(load, style: theme.textTheme.bodySmall),
-          if (change != null) ...[
-            Text(
-              change.headline,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
+          const SizedBox(height: 6),
+          Text(
+            'From $prevLabel (${formatKg(prevSide)} kg per side):',
+            style: theme.textTheme.bodySmall,
+          ),
+          Text(
+            c.headline,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.primary,
+              fontWeight: FontWeight.w600,
             ),
-            for (final alt in change.alternatives) Text(alt, style: theme.textTheme.bodySmall),
-          ],
+          ),
+          for (final alt in c.alternatives) Text(alt, style: theme.textTheme.bodySmall),
+        ],
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            radius: 16,
+            backgroundColor: row.number == null ? scheme.primary : null,
+            foregroundColor: row.number == null ? scheme.onPrimary : null,
+            child: row.number == null
+                ? const Icon(Icons.fitness_center, size: 16)
+                : Text('${row.number}'),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(row.title, style: theme.textTheme.titleSmall),
+                if (load.isNotEmpty) Text(load, style: theme.textTheme.bodySmall),
+                ?change,
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
+}
+
+class _SetRow {
+  const _SetRow({required this.number, required this.title, required this.totalKg});
+
+  /// Null for the working sets.
+  final int? number;
+  final String title;
+  final double totalKg;
 }
 
 class _StrengthCard extends StatelessWidget {

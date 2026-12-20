@@ -55,13 +55,21 @@ void main() {
     expect(find.text('20 kg bar + 25 kg per side (25 kg)'), findsNWidgets(2)); // working card + last loading row
     expect(find.text('8–12 reps · 1:30 min rest'), findsOneWidget);
     // Large muscle, 70 kg -> 3 warmups, then the working sets.
-    expect(find.text('Warmups'), findsOneWidget);
-    expect(find.text('Set 1 · 40 kg × 10 reps'), findsOneWidget);
-    expect(find.text('Set 2 · 50 kg × 6 reps'), findsOneWidget);
-    expect(find.text('Set 3 · 60 kg × 3 reps'), findsOneWidget);
+    expect(find.text('Warmup sets'), findsOneWidget);
+    expect(find.text('40 kg × 10 reps'), findsOneWidget);
+    expect(find.text('50 kg × 6 reps'), findsOneWidget);
+    expect(find.text('60 kg × 3 reps'), findsOneWidget);
     expect(find.text('Working sets · 70 kg × 8–12 reps'), findsOneWidget);
-    // Loading guide: first from the bare bar, then +5 kg a side each time.
-    expect(find.text('Add 10 kg per side'), findsOneWidget);
+    // Numbered circles, one per warmup set.
+    for (final n in ['1', '2', '3']) {
+      expect(find.widgetWithText(CircleAvatar, n), findsOneWidget);
+    }
+    // Nothing to change on the first set (empty bar); every later row says what
+    // it is measured from.
+    expect(find.text('Add 10 kg per side'), findsNothing);
+    expect(find.text('From set 1 (10 kg per side):'), findsOneWidget);
+    expect(find.text('From set 2 (15 kg per side):'), findsOneWidget);
+    expect(find.text('From set 3 (20 kg per side):'), findsOneWidget);
     expect(find.text('Add 5 kg per side'), findsNWidgets(3));
     expect(find.text('or 2× 2.5 kg'), findsWidgets);
   });
