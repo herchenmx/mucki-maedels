@@ -52,11 +52,18 @@ void main() {
     // Default mode is Bodybuilding: 70% of 100 = 70 kg on a 20 kg bar.
     expect(find.text('Bodybuilding'), findsWidgets);
     expect(find.text('70 kg'), findsOneWidget);
-    expect(find.text('20 kg bar + 25 kg per side'), findsOneWidget);
+    expect(find.text('20 kg bar + 25 kg per side (25 kg)'), findsNWidgets(2)); // working card + last loading row
     expect(find.text('8–12 reps · 1:30 min rest'), findsOneWidget);
-    // Large muscle, 70 kg -> 3 warmups.
+    // Large muscle, 70 kg -> 3 warmups, then the working sets.
     expect(find.text('Warmups'), findsOneWidget);
-    expect(find.textContaining(' kg × '), findsNWidgets(3));
+    expect(find.text('Set 1 · 40 kg × 10 reps'), findsOneWidget);
+    expect(find.text('Set 2 · 50 kg × 6 reps'), findsOneWidget);
+    expect(find.text('Set 3 · 60 kg × 3 reps'), findsOneWidget);
+    expect(find.text('Working sets · 70 kg × 8–12 reps'), findsOneWidget);
+    // Loading guide: first from the bare bar, then +5 kg a side each time.
+    expect(find.text('Add 10 kg per side'), findsOneWidget);
+    expect(find.text('Add 5 kg per side'), findsNWidgets(3));
+    expect(find.text('or 2× 2.5 kg'), findsWidgets);
   });
 
   testWidgets('heavy-set route estimates the 1RM with Epley', (tester) async {
@@ -111,12 +118,12 @@ void main() {
     await openExercise(tester, 'squat', 'Olympic barbell');
     await tester.tap(find.text('Edit').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('15 kg'));
+    await tester.tap(find.widgetWithText(ChoiceChip, '15 kg'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     // 70% of 100 = 70 -> plates 55 -> 70 kg total on a 15 kg bar (27.5 per side).
-    expect(find.text('15 kg bar + 27.5 kg per side'), findsOneWidget);
+    expect(find.text('15 kg bar + 27.5 kg per side (25 kg + 2.5 kg)'), findsNWidgets(2)); // working card + last loading row
   });
 
   testWidgets('dumbbell exercise has no base card and is per dumbbell', (tester) async {
@@ -189,5 +196,35 @@ void main() {
     await openExercise(tester, 'bench press', 'Dumbbells');
     expect(find.text('Beginner'), findsOneWidget);
     expect(find.text('40% of the way to Novice (needs 16.5 kg each 1RM).'), findsOneWidget);
+  });
+
+  testWidgets('plates card: only for plate equipment, and it drives the brackets', (tester) async {
+    final store = await pumpApp(tester, {
+      'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":100}}',
+    });
+    await openExercise(tester, 'squat', 'Olympic barbell');
+    expect(find.text('Plates you have'), findsOneWidget);
+    expect(find.text('20 kg bar + 25 kg per side (25 kg)'), findsNWidgets(2)); // working card + last loading row
+
+    await tester.tap(find.widgetWithText(FilterChip, '25 kg'));
+    await tester.pumpAndSettle();
+    expect(store.plates.contains(25), isFalse);
+    expect(find.text('20 kg bar + 25 kg per side (20 kg + 5 kg)'), findsNWidgets(2)); // working card + last loading row
+  });
+
+  testWidgets('no plates card for dumbbells or selectorised machines', (tester) async {
+    await pumpApp(tester);
+    await openExercise(tester, 'lat pulldown', 'Lat pulldown');
+    expect(find.text('Plates you have'), findsNothing);
+  });
+
+  testWidgets('sled is loaded per side with plates in brackets', (tester) async {
+    await pumpApp(tester, {
+      'exercise_settings_v1': '{"b-leg-press-sled":{"oneRmKg":200}}',
+    });
+    await openExercise(tester, 'sled', 'Leg press (Sled)');
+    expect(find.text('Plates you have'), findsOneWidget);
+    // 70% of 200 = 140 on a 30 kg sled -> 55 kg a side = 2x 25 + 5.
+    expect(find.text('30 kg base + 55 kg per side (2× 25 kg + 5 kg)'), findsNWidgets(2)); // working card + last loading row
   });
 }

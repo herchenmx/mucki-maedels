@@ -5,6 +5,7 @@ import '../domain/equipment.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_settings.dart';
 import '../domain/load_description.dart';
+import '../domain/plates.dart';
 import '../domain/strength_level.dart';
 import '../domain/training_mode.dart';
 import '../domain/warmup.dart';
@@ -89,12 +90,25 @@ class ExercisePage extends StatelessWidget {
         final base = ex.equipment.hasBase ? (s.baseKg ?? ex.defaultBaseKg) : 0.0;
         final mode = store.mode;
         final oneRm = s.oneRmKg;
+        final plateSet = ex.equipment.usesPlates ? store.plateSet : null;
         final working = oneRm == null
             ? null
-            : workingWeightKg(oneRmKg: oneRm, mode: mode, equipment: ex.equipment, baseKg: base);
+            : workingWeightKg(
+                oneRmKg: oneRm,
+                mode: mode,
+                equipment: ex.equipment,
+                baseKg: base,
+                plateSet: plateSet,
+              );
         final warmups = working == null
             ? const <WarmupSet>[]
-            : suggestWarmups(muscle: ex.muscle, equipment: ex.equipment, workingKg: working, baseKg: base);
+            : suggestWarmups(
+                muscle: ex.muscle,
+                equipment: ex.equipment,
+                workingKg: working,
+                baseKg: base,
+                plateSet: plateSet,
+              );
 
         return Scaffold(
           appBar: AppBar(
@@ -143,13 +157,24 @@ class ExercisePage extends StatelessWidget {
                     onEdit: () => _editBase(context, ex, s, base),
                   ),
                 ],
+                if (plateSet != null) ...[
+                  const SizedBox(height: 12),
+                  _PlatesCard(selected: store.plates, onChanged: store.setPlates),
+                ],
                 const SizedBox(height: 12),
                 _ModeCard(store: store, mode: mode),
                 if (working != null) ...[
                   const SizedBox(height: 12),
-                  _WorkingCard(exercise: ex, mode: mode, workingKg: working, baseKg: base),
+                  _WorkingCard(exercise: ex, mode: mode, workingKg: working, baseKg: base, plateSet: plateSet),
                   const SizedBox(height: 12),
-                  _WarmupCard(exercise: ex, warmups: warmups, baseKg: base),
+                  _WarmupCard(
+                    exercise: ex,
+                    warmups: warmups,
+                    baseKg: base,
+                    workingKg: working,
+                    mode: mode,
+                    plateSet: plateSet,
+                  ),
                 ],
               ],
             ),
@@ -308,17 +333,24 @@ class _WorkingCard extends StatelessWidget {
     required this.mode,
     required this.workingKg,
     required this.baseKg,
+    required this.plateSet,
   });
 
   final Exercise exercise;
   final TrainingMode mode;
   final double workingKg;
   final double baseKg;
+  final PlateSet? plateSet;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final detail = describeLoad(totalKg: workingKg, equipment: exercise.equipment, baseKg: baseKg);
+    final detail = describeLoad(
+      totalKg: workingKg,
+      equipment: exercise.equipment,
+      baseKg: baseKg,
+      platesText: _platesText(plateSet, workingKg, baseKg),
+    );
     return Card(
       color: theme.colorScheme.primaryContainer,
       child: Padding(
@@ -339,12 +371,20 @@ class _WorkingCard extends StatelessWidget {
   }
 }
 
-class _WarmupCard extends StatelessWidget {
-  const _WarmupCard({required this.exercise, required this.warmups, required this.baseKg});
+/// Plates for one side as text ("20 kg + 1 kg"), or null when not plate-loaded.
+String? _platesText(PlateSet? plateSet, double totalKg, double baseKg) {
+  if (plateSet == null) return null;
+  final plates = plateSet.fewest(_perSide(totalKg, baseKg));
+  return plates == null || plates.isEmpty ? null : formatPlates(plates);
+}
 
-  final Exercise exercise;
-  final List<WarmupSet> warmups;
-  final double baseKg;
+double _perSide(double totalKg, double baseKg) => ((totalKg - baseKg) / 2).clamp(0.0, double.infinity);
+
+class _PlatesCard extends StatelessWidget {
+  const _PlatesCard({required this.selected, required this.onChanged});
+
+  final List<double> selected;
+  final ValueChanged<List<double>> onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -355,30 +395,126 @@ class _WarmupCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text('Plates you have', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              'Tap the sizes available to you. The same plates are used for every barbell, '
+              'Smith and plate-loaded exercise, one of each on each side.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final p in plateSizesKg)
+                  FilterChip(
+                    label: Text('${formatKg(p)} kg'),
+                    selected: selected.contains(p),
+                    onSelected: (on) => onChanged(on ? [...selected, p] : selected.where((e) => e != p).toList()),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WarmupCard extends StatelessWidget {
+  const _WarmupCard({
+    required this.exercise,
+    required this.warmups,
+    required this.baseKg,
+    required this.workingKg,
+    required this.mode,
+    required this.plateSet,
+  });
+
+  final Exercise exercise;
+  final List<WarmupSet> warmups;
+  final double baseKg;
+  final double workingKg;
+  final TrainingMode mode;
+  final PlateSet? plateSet;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final plateSet = this.plateSet;
+
+    // One row per warmup set; plate-loaded equipment also gets the working sets
+    // as the last row so the final jump is explained too.
+    final rows = <({String title, double totalKg})>[
+      for (var i = 0; i < warmups.length; i++)
+        (
+          title: 'Set ${i + 1} · ${formatKg(warmups[i].weightKg)} kg × ${warmups[i].reps} reps',
+          totalKg: warmups[i].weightKg,
+        ),
+      if (warmups.isNotEmpty && plateSet != null)
+        (title: 'Working sets · ${formatKg(workingKg)} kg × ${mode.repsLabel}', totalKg: workingKg),
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Text('Warmups', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              plateSet == null ? 'Set number · weight × reps' : 'Set number · weight × reps, and what to change on each side',
+              style: theme.textTheme.bodySmall,
+            ),
             const SizedBox(height: 8),
             if (warmups.isEmpty)
               Text(exercise.muscle.skipsWarmup
                   ? 'No warmups for ${exercise.muscle.label.toLowerCase()}.'
                   : 'Light enough to go straight into your working sets.')
             else
-              for (var i = 0; i < warmups.length; i++)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  leading: CircleAvatar(radius: 14, child: Text('${i + 1}')),
-                  title: Text('${formatKg(warmups[i].weightKg)} kg × ${warmups[i].reps}'),
-                  subtitle: Builder(builder: (_) {
-                    final d = describeLoad(
-                      totalKg: warmups[i].weightKg,
-                      equipment: exercise.equipment,
-                      baseKg: baseKg,
-                    );
-                    return d.isEmpty ? const SizedBox.shrink() : Text(d);
-                  }),
-                ),
+              for (var i = 0; i < rows.length; i++)
+                _row(context, rows[i].title, rows[i].totalKg, i == 0 ? 0 : rows[i - 1].totalKg),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, String title, double totalKg, double previousTotalKg) {
+    final theme = Theme.of(context);
+    final plateSet = this.plateSet;
+    final load = describeLoad(
+      totalKg: totalKg,
+      equipment: exercise.equipment,
+      baseKg: baseKg,
+      platesText: _platesText(plateSet, totalKg, baseKg),
+    );
+    final change = plateSet == null
+        ? null
+        : describePlateChange(
+            fromPerSideKg: previousTotalKg == 0 ? 0 : _perSide(previousTotalKg, baseKg),
+            toPerSideKg: _perSide(totalKg, baseKg),
+            plates: plateSet,
+          );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: theme.textTheme.titleSmall),
+          if (load.isNotEmpty) Text(load, style: theme.textTheme.bodySmall),
+          if (change != null) ...[
+            Text(
+              change.headline,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            for (final alt in change.alternatives) Text(alt, style: theme.textTheme.bodySmall),
+          ],
+        ],
       ),
     );
   }

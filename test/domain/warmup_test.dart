@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mucki_maedels/domain/equipment.dart';
 import 'package:mucki_maedels/domain/muscle_group.dart';
+import 'package:mucki_maedels/domain/plates.dart';
 import 'package:mucki_maedels/domain/warmup.dart';
 
 List<double> weights(List<WarmupSet> s) => s.map((w) => w.weightKg).toList();
@@ -85,6 +86,22 @@ void main() {
           muscle: MuscleGroup.shoulders, equipment: Equipment.dumbbell, workingKg: 40, baseKg: 99);
       // small, 40 -> 1 warmup: 60% of 40 = 24 -> 24
       expect(weights(s), [24]);
+    });
+
+    test('limited plates: warmups drop to a weight that can be loaded', () {
+      // 60 kg working on a 20 kg bar -> 3 warmups on 40 kg of plates: 35 / 42.5 / 50.
+      // With only 5/10/20 kg plates a side can only be 0, 5, 10, ... so 42.5 -> 40.
+      final s = suggestWarmups(
+        muscle: MuscleGroup.quadriceps,
+        equipment: Equipment.barbell,
+        workingKg: 60,
+        baseKg: 20,
+        plateSet: PlateSet([5, 10, 20]),
+      );
+      expect(weights(s), [30, 40, 50]);
+      for (final w in s) {
+        expect(PlateSet([5, 10, 20]).canMake((w.weightKg - 20) / 2), isTrue);
+      }
     });
   });
 }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'equipment.dart';
+import 'plates.dart';
 import 'training_mode.dart';
 
 const _eps = 1e-9;
@@ -19,10 +20,14 @@ double workingWeightKg({
   required TrainingMode mode,
   required Equipment equipment,
   required double baseKg,
+  PlateSet? plateSet,
 }) {
   final base = equipment.hasBase ? baseKg : 0.0;
   final plates = math.max(0.0, oneRmKg * mode.percentOfOneRm - base);
-  return base + roundToStep(plates, equipment.incrementKg);
+  var rounded = roundToStep(plates, equipment.incrementKg);
+  // With limited plates, land on the closest weight that can be loaded.
+  if (equipment.usesPlates && plateSet != null) rounded = plateSet.snapNearest(rounded / 2) * 2;
+  return base + rounded;
 }
 
 /// "12.5", "20", "11.25": no trailing zeros, at most two decimals.

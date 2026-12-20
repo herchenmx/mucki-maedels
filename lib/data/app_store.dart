@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/catalog.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_settings.dart';
+import '../domain/plates.dart';
 import '../domain/training_mode.dart';
 
 /// Everything the user entered, kept on this device (browser storage).
@@ -20,17 +21,23 @@ class AppStore extends ChangeNotifier {
   static const _settingsKey = 'exercise_settings_v1';
   static const _modeKey = 'training_mode_v1';
   static const _bodyweightKey = 'bodyweight_kg_v1';
+  static const _platesKey = 'plates_available_v1';
 
   final SharedPreferences _prefs;
   List<Exercise> _custom = [];
   final Map<String, ExerciseSettings> _settings = {};
   int _modeIndex = 2;
   double? _bodyweightKg;
+  List<double> _plates = List.of(plateSizesKg);
 
   List<Exercise> get customExercises => List.unmodifiable(_custom);
   List<Exercise> get allExercises => [...builtInExercises, ..._custom];
   int get modeIndex => _modeIndex;
   double? get bodyweightKg => _bodyweightKg;
+
+  /// Plate sizes the lifter has (shared by all plate-loaded exercises).
+  List<double> get plates => List.unmodifiable(_plates);
+  PlateSet get plateSet => PlateSet(_plates);
   TrainingMode get mode => trainingModes[_modeIndex];
 
   ExerciseSettings settingsFor(String exerciseId) => _settings[exerciseId] ?? const ExerciseSettings();
@@ -47,6 +54,11 @@ class AppStore extends ChangeNotifier {
       } on FormatException {
         // Corrupt data: start clean rather than crash on launch.
       }
+    }
+    final rawPlates = _prefs.getStringList(_platesKey);
+    if (rawPlates != null) {
+      final parsed = rawPlates.map(double.tryParse).whereType<double>().where(plateSizesKg.contains).toSet();
+      if (parsed.isNotEmpty) _plates = (parsed.toList()..sort());
     }
     final bw = _prefs.getDouble(_bodyweightKey);
     if (bw != null && bw >= 20 && bw <= 400) _bodyweightKg = bw;
@@ -68,6 +80,15 @@ class AppStore extends ChangeNotifier {
     _modeIndex = index.clamp(0, trainingModes.length - 1);
     notifyListeners();
     await _prefs.setInt(_modeKey, _modeIndex);
+  }
+
+  /// At least one plate size always stays selected.
+  Future<void> setPlates(Iterable<double> sizes) async {
+    final next = sizes.toSet().where(plateSizesKg.contains).toList()..sort();
+    if (next.isEmpty) return;
+    _plates = next;
+    notifyListeners();
+    await _prefs.setStringList(_platesKey, next.map((e) => e.toString()).toList());
   }
 
   Future<void> setBodyweight(double kg) async {

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'equipment.dart';
 import 'muscle_group.dart';
+import 'plates.dart';
 import 'weights.dart';
 
 class WarmupSet {
@@ -56,6 +57,7 @@ List<WarmupSet> suggestWarmups({
   required Equipment equipment,
   required double workingKg,
   required double baseKg,
+  PlateSet? plateSet,
 }) {
   if (muscle.skipsWarmup) return const [];
   final base = equipment.hasBase ? math.max(0.0, baseKg) : 0.0;
@@ -69,10 +71,16 @@ List<WarmupSet> suggestWarmups({
 
   final step = equipment.incrementKg;
   final floorKg = math.max(step, base);
+  double loadable(double totalKg) {
+    // With limited plates, drop to the heaviest weight that can be loaded.
+    if (!equipment.usesPlates || plateSet == null) return totalKg;
+    return base + plateSet.snapDown((totalKg - base) / 2) * 2;
+  }
+
   return [
     for (final (pct, reps) in protocol)
       WarmupSet(
-        weightKg: math.max(floorKg, base + floorToStep(plates * pct, step)),
+        weightKg: loadable(math.max(floorKg, base + floorToStep(plates * pct, step))),
         reps: reps,
       ),
   ];

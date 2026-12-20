@@ -22,6 +22,9 @@ enum Equipment {
   /// Dumbbells are the whole load, so they have no base.
   bool get hasBase => this != dumbbell;
 
+  /// Loaded with plates on both sides (bar, Smith, plate-loaded machines).
+  bool get usesPlates => this == barbell || this == smith || this == plateLoaded;
+
   static Equipment? byName(String? name) {
     for (final e in values) {
       if (e.name == name) return e;

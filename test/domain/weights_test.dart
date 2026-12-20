@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mucki_maedels/domain/equipment.dart';
 import 'package:mucki_maedels/domain/load_description.dart';
 import 'package:mucki_maedels/domain/one_rep_max.dart';
+import 'package:mucki_maedels/domain/plates.dart';
 import 'package:mucki_maedels/domain/training_mode.dart';
 import 'package:mucki_maedels/domain/weights.dart';
 
@@ -53,6 +54,26 @@ void main() {
     });
   });
 
+  group('plate-aware weights', () {
+    final fives = PlateSet([5, 10, 20]);
+    test('working weight snaps to a loadable weight', () {
+      // 1RM 100 at 70% = 70 -> 25 per side; 5/10/20 can make 25 exactly.
+      expect(
+          workingWeightKg(oneRmKg: 100, mode: trainingModes[2], equipment: Equipment.barbell, baseKg: 20, plateSet: fives),
+          70);
+      // 1RM 80 at 70% = 56 -> plates 36 -> 35 on the 2.5 grid -> 17.5/side. 15 and 20
+      // are equally close and a tie goes to the lighter one -> 15/side -> 50 total.
+      expect(
+          workingWeightKg(oneRmKg: 80, mode: trainingModes[2], equipment: Equipment.barbell, baseKg: 20, plateSet: fives),
+          50);
+    });
+    test('dumbbells and machines ignore the plate set', () {
+      expect(
+          workingWeightKg(oneRmKg: 20, mode: trainingModes[2], equipment: Equipment.dumbbell, baseKg: 0, plateSet: fives),
+          14);
+    });
+  });
+
   group('formatting and parsing', () {
     test('formatKg', () {
       expect(formatKg(20), '20');
@@ -73,8 +94,18 @@ void main() {
       expect(describeLoad(totalKg: 60, equipment: Equipment.barbell, baseKg: 20), '20 kg bar + 20 kg per side');
       expect(describeLoad(totalKg: 42.5, equipment: Equipment.barbell, baseKg: 20), '20 kg bar + 11.25 kg per side');
     });
-    test('machines are base + plates', () {
-      expect(describeLoad(totalKg: 117, equipment: Equipment.plateLoaded, baseKg: 50), '50 kg base + 67 kg plates');
+    test('sleds and Smith are per side too', () {
+      expect(describeLoad(totalKg: 117, equipment: Equipment.plateLoaded, baseKg: 50), '50 kg base + 33.5 kg per side');
+      expect(describeLoad(totalKg: 30, equipment: Equipment.smith, baseKg: 10), '10 kg base + 10 kg per side');
+    });
+    test('selectorised machines stay base + plates', () {
+      expect(describeLoad(totalKg: 80, equipment: Equipment.machine, baseKg: 30), '30 kg base + 50 kg plates');
+    });
+    test('plates in brackets', () {
+      expect(
+        describeLoad(totalKg: 62.5, equipment: Equipment.barbell, baseKg: 20, platesText: '20 kg + 1 kg + 0.25 kg'),
+        '20 kg bar + 21.25 kg per side (20 kg + 1 kg + 0.25 kg)',
+      );
     });
     test('empty bar and dumbbells', () {
       expect(describeLoad(totalKg: 20, equipment: Equipment.barbell, baseKg: 20), 'just the 20 kg base');

@@ -4,6 +4,7 @@ import 'package:mucki_maedels/domain/equipment.dart';
 import 'package:mucki_maedels/domain/exercise.dart';
 import 'package:mucki_maedels/domain/exercise_settings.dart';
 import 'package:mucki_maedels/domain/muscle_group.dart';
+import 'package:mucki_maedels/domain/plates.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<AppStore> freshStore([Map<String, Object> initial = const {}]) async {
@@ -74,6 +75,17 @@ void main() {
     expect(store.bodyweightKg, isNull);
     await store.setBodyweight(55.5);
     expect(AppStore(await SharedPreferences.getInstance()).bodyweightKg, 55.5);
+  });
+
+  test('plates default to all sizes, persist, and never go empty', () async {
+    final store = await freshStore();
+    expect(store.plates, plateSizesKg);
+    await store.setPlates([5, 10, 20]);
+    expect(AppStore(await SharedPreferences.getInstance()).plates, [5, 10, 20]);
+    await store.setPlates([]);
+    expect(store.plates, [5, 10, 20]);
+    await store.setPlates([7, 5]); // 7 is not a plate size
+    expect(store.plates, [5]);
   });
 
   test('corrupt stored data does not crash and falls back to defaults', () async {
