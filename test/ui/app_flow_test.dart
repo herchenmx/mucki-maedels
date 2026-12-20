@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 Future<AppStore> pumpApp(WidgetTester tester, [Map<String, Object> initial = const {}]) async {
   SharedPreferences.setMockInitialValues(initial);
   final store = await AppStore.load();
-  tester.view.physicalSize = const Size(800, 1600);
+  tester.view.physicalSize = const Size(800, 3600); // tall: the whole page is built
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MuckiApp(store: store));
@@ -280,5 +280,27 @@ void main() {
     expect(header, greaterThan(sizeOf(tester, find.text('20 kg'))));
     expect(header, greaterThan(sizeOf(tester, find.text('Bodybuilding').first)));
     expect(header, greaterThan(sizeOf(tester, find.text('Add 5 kg per side').first)));
+  });
+
+  testWidgets('exercise page order: max, mode, base, plates, the rest, strength level last', (tester) async {
+    await pumpApp(tester, {
+      'bodyweight_kg_v1': 55.0,
+      'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":100}}',
+    });
+    await openExercise(tester, 'squat', 'Olympic barbell');
+
+    final order = [
+      'Your max',
+      'Training mode',
+      'Base weight',
+      'Available plates',
+      'Working weight',
+      'Warmup sets',
+      'Strength level',
+    ];
+    final tops = [for (final t in order) tester.getTopLeft(find.text(t)).dy];
+    for (var i = 1; i < tops.length; i++) {
+      expect(tops[i], greaterThan(tops[i - 1]), reason: '${order[i]} should come after ${order[i - 1]}');
+    }
   });
 }

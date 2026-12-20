@@ -143,13 +143,7 @@ class ExercisePage extends StatelessWidget {
                   onEdit: () => _editMax(context, ex, s),
                 ),
                 const SizedBox(height: 12),
-                _StrengthCard(
-                  exercise: ex,
-                  oneRmKg: oneRm,
-                  baseKg: base,
-                  bodyweightKg: store.bodyweightKg,
-                  onEditBodyweight: () => _editBodyweight(context),
-                ),
+                _ModeCard(store: store, mode: mode),
                 if (ex.equipment.hasBase) ...[
                   const SizedBox(height: 12),
                   _BaseCard(
@@ -162,8 +156,6 @@ class ExercisePage extends StatelessWidget {
                   const SizedBox(height: 12),
                   _PlatesCard(selected: store.plates, onChanged: store.setPlates),
                 ],
-                const SizedBox(height: 12),
-                _ModeCard(store: store, mode: mode),
                 if (working != null) ...[
                   const SizedBox(height: 12),
                   _WorkingHero(exercise: ex, mode: mode, workingKg: working, baseKg: base, plateSet: plateSet),
@@ -177,6 +169,14 @@ class ExercisePage extends StatelessWidget {
                     plateSet: plateSet,
                   ),
                 ],
+                const SizedBox(height: 12),
+                _StrengthCard(
+                  exercise: ex,
+                  oneRmKg: oneRm,
+                  baseKg: base,
+                  bodyweightKg: store.bodyweightKg,
+                  onEditBodyweight: () => _editBodyweight(context),
+                ),
               ],
             ),
           ),
