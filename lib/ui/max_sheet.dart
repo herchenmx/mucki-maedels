@@ -89,14 +89,14 @@ class _MaxSheetState extends State<_MaxSheet> {
     final result = _result;
     final unit = widget.perDumbbell ? 'kg per dumbbell' : 'kg';
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.fromLTRB(24, 0, 24, 24 + MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Your max', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 12),
+            Text('Your max', style: Theme.of(context).textTheme.headlineMedium),
+            const SizedBox(height: 16),
             SegmentedButton<bool>(
               segments: const [
                 ButtonSegment(value: true, label: Text('I know my 1RM')),
@@ -138,9 +138,19 @@ class _MaxSheetState extends State<_MaxSheet> {
               ),
             ],
             const SizedBox(height: 16),
-            Text(
-              result == null ? 'Estimated 1RM: –' : 'Estimated 1RM: ${formatKg(result)} $unit',
-              style: Theme.of(context).textTheme.titleMedium,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Text(
+                result == null ? 'Estimated 1RM: –' : 'Estimated 1RM: ${formatKg(result)} $unit',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
+                    ),
+              ),
             ),
             const SizedBox(height: 16),
             FilledButton(onPressed: result == null ? null : _save, child: const Text('Save')),

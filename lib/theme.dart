@@ -101,13 +101,13 @@ ThemeData buildTheme(Brightness brightness) {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: scheme.surfaceContainer,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(32), borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(32), borderSide: BorderSide.none),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(32),
-        borderSide: BorderSide(color: scheme.primary, width: 2),
-      ),
+      // Underline-style border (no outline), so floating labels sit inside the
+      // rounded field instead of straddling its edge.
+      contentPadding: const EdgeInsets.fromLTRB(22, 18, 22, 14),
+      border: UnderlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+      enabledBorder: UnderlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+      focusedBorder: UnderlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+      floatingLabelStyle: TextStyle(color: scheme.primary, fontWeight: FontWeight.w700),
     ),
     chipTheme: ChipThemeData(
       shape: const StadiumBorder(),
@@ -135,6 +135,28 @@ ThemeData buildTheme(Brightness brightness) {
       elevation: 2,
       shape: const StadiumBorder(),
       extendedTextStyle: const TextStyle(fontFamily: _sans, fontWeight: FontWeight.w700),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: scheme.surface,
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      dragHandleColor: scheme.outline,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(36))),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: scheme.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
+      titleTextStyle: serif(24),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        shape: const StadiumBorder(),
+        side: BorderSide(color: scheme.outlineVariant),
+        selectedBackgroundColor: scheme.secondary,
+        selectedForegroundColor: scheme.onSecondary,
+        textStyle: const TextStyle(fontFamily: _sans, fontWeight: FontWeight.w700),
+      ),
     ),
     sliderTheme: base.sliderTheme.copyWith(trackHeight: 6, activeTrackColor: scheme.primary),
     listTileTheme: const ListTileThemeData(contentPadding: EdgeInsets.symmetric(horizontal: 20)),

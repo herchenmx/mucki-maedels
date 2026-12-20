@@ -7,6 +7,7 @@ import '../domain/muscle_group.dart';
 import '../domain/weights.dart';
 import 'centered_body.dart';
 import 'kg_field.dart';
+import 'round_back_button.dart';
 
 /// Create or edit a custom exercise. Pops the saved [Exercise].
 class ExerciseFormPage extends StatefulWidget {
@@ -84,20 +85,27 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
   Widget build(BuildContext context) {
     final editing = widget.existing != null;
     return Scaffold(
-      appBar: AppBar(title: Text(editing ? 'Edit exercise' : 'Custom exercise')),
+      appBar: AppBar(toolbarHeight: 72, leadingWidth: 72, leading: const RoundBackButton()),
       body: CenteredBody(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 20),
+              child: Text(
+                editing ? 'Edit exercise' : 'Custom exercise',
+                style: Theme.of(context).textTheme.displaySmall?.copyWith(height: 1.05),
+              ),
+            ),
             TextField(
               controller: _name,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder()),
+              decoration: const InputDecoration(labelText: 'Name'),
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<Equipment>(
               initialValue: _equipment,
-              decoration: const InputDecoration(labelText: 'Equipment', border: OutlineInputBorder()),
+              decoration: const InputDecoration(labelText: 'Equipment'),
               items: [
                 for (final e in Equipment.values) DropdownMenuItem(value: e, child: Text(e.label)),
               ],
@@ -112,7 +120,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
             const SizedBox(height: 16),
             DropdownButtonFormField<MuscleGroup>(
               initialValue: _muscle,
-              decoration: const InputDecoration(labelText: 'Main muscle group', border: OutlineInputBorder()),
+              decoration: const InputDecoration(labelText: 'Main muscle group'),
               items: [
                 for (final m in MuscleGroup.values)
                   DropdownMenuItem(value: m, child: Text('${m.label} · ${m.size.name}')),

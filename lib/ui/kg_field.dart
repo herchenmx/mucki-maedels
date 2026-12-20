@@ -30,11 +30,7 @@ class KgField extends StatelessWidget {
       inputFormatters: [
         FilteringTextInputFormatter.allow(RegExp(integerOnly ? r'[0-9]' : r'[0-9.,]')),
       ],
-      decoration: InputDecoration(
-        labelText: label,
-        suffixText: suffix,
-        border: const OutlineInputBorder(),
-      ),
+      decoration: InputDecoration(labelText: label, suffixText: suffix),
     );
   }
 }

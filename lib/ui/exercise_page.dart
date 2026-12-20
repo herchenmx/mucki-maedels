@@ -15,6 +15,7 @@ import 'bodyweight_dialog.dart';
 import 'centered_body.dart';
 import 'exercise_form_page.dart';
 import 'max_sheet.dart';
+import 'round_back_button.dart';
 import 'section_card.dart';
 
 class ExercisePage extends StatelessWidget {
@@ -115,18 +116,7 @@ class ExercisePage extends StatelessWidget {
           appBar: AppBar(
             toolbarHeight: 72,
             leadingWidth: 72,
-            leading: Padding(
-              padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
-              child: IconButton.filled(
-                style: IconButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.secondary,
-                  foregroundColor: Theme.of(context).colorScheme.onSecondary,
-                ),
-                tooltip: 'Back',
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () => Navigator.of(context).maybePop(),
-              ),
-            ),
+            leading: const RoundBackButton(),
             actions: [
               if (ex.isCustom)
                 PopupMenuButton<String>(
