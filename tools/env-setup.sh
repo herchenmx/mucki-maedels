@@ -1,5 +1,5 @@
 #!/bin/bash
-# Flutter (Android + iOS) environment setup. Idempotent: safe to run on every container build.
+# Flutter (web / PWA) environment setup. Idempotent: safe to run on every container build.
 
 # --- Issue tracking: every problem is collected and printed in a summary at the end ---
 ISSUES=()
@@ -25,29 +25,6 @@ for t in java git curl unzip gh; do
   command -v "$t" > /dev/null 2>&1 || warn "$t not found — parts of the setup/build will fail."
 done
 
-# --- Android SDK (Flutter's Gradle build needs it; skipped if already installed) ---
-SDK=/opt/android-sdk
-if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
-  mkdir -p "$SDK/cmdline-tools"
-  if ! curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip; then
-    warn "Android cmdline-tools download failed — Android SDK not installed."
-  elif ! unzip -q -o /tmp/cmdline-tools.zip -d "$SDK/cmdline-tools"; then
-    warn "Android cmdline-tools unzip failed — Android SDK not installed."
-  else
-    rm -rf "$SDK/cmdline-tools/latest"
-    mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest" \
-      || warn "Could not move cmdline-tools into place."
-  fi
-  rm -f /tmp/cmdline-tools.zip
-fi
-if [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
-  export PATH="$PATH:$SDK/cmdline-tools/latest/bin"
-  yes | sdkmanager --licenses > /dev/null 2>&1 || warn "sdkmanager --licenses failed."
-  sdkmanager "platform-tools" "platforms;android-35" "platforms;android-36" "build-tools;35.0.0" > /dev/null 2>&1 \
-    || warn "sdkmanager failed to install platform-tools/platforms/build-tools."
-fi
-export ANDROID_HOME=$SDK ANDROID_SDK_ROOT=$SDK
-
 # --- Flutter SDK (stable channel; CI uses the same channel) ---
 FLUTTER_DIR=/opt/flutter
 if [ ! -x "$FLUTTER_DIR/bin/flutter" ]; then
@@ -60,24 +37,11 @@ if [ -x "$FLUTTER_DIR/bin/flutter" ]; then
   ln -sf "$FLUTTER_DIR/bin/dart" /usr/local/bin/dart
   export PATH="$FLUTTER_DIR/bin:$PATH"
   flutter config --no-analytics > /dev/null 2>&1
-  flutter config --android-sdk "$SDK" > /dev/null 2>&1
-  yes | flutter doctor --android-licenses > /dev/null 2>&1 || warn "flutter doctor --android-licenses failed."
-  flutter precache --android > /dev/null 2>&1 || warn "flutter precache --android failed (Android builds will download engine artifacts on first use)."
+  flutter config --enable-web > /dev/null 2>&1
+  flutter precache --web > /dev/null 2>&1 || warn "flutter precache --web failed (web builds will download artifacts on first use)."
   echo "Flutter ready: $(flutter --version 2>/dev/null | head -1)"
 else
   warn "flutter binary missing after install attempt."
-fi
-
-# --- Decode debug keystore from environment variable ---
-if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-  mkdir -p ~/.android
-  if printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore; then
-    echo "Debug keystore installed at ~/.android/debug.keystore"
-  else
-    warn "Could not decode DEBUG_KEYSTORE_BASE64 — keystore not installed."
-  fi
-else
-  warn "DEBUG_KEYSTORE_BASE64 not set in environment — skipping keystore install."
 fi
 
 # --- Repo steps ---
@@ -108,36 +72,20 @@ fi
 
 # --- Secret-file hygiene: make sure nothing sensitive can be committed by accident ---
 if [ -f pubspec.yaml ]; then
-  for pat in 'android/local.properties' 'android/key.properties' 'x.jks' 'x.keystore' '.env'; do
+  for pat in 'x.jks' 'x.keystore' '.env'; do
     git check-ignore -q "$pat" || warn "'$pat' is NOT git-ignored — add it to .gitignore."
   done
 fi
 TRACKED_SECRETS=$(git ls-files | grep -E '\.(jks|keystore|p12|p8|mobileprovision)$|(^|/)(key|keystore)\.properties$|(^|/)\.env$|google-services\.json$|GoogleService-Info\.plist$')
 [ -n "$TRACKED_SECRETS" ] && warn "Sensitive-looking file(s) are tracked in git: $(echo $TRACKED_SECRETS)"
 
-# --- Check that a debug keystore is set as a GitHub Secret in this repo ---
-KEYSTORE_SECRET_NAME=""
-if SECRET_LIST=$(gh api --paginate "repos/$REPO_SLUG/actions/secrets" --jq '.secrets[].name' 2>/dev/null); then
-  KEYSTORE_SECRET_NAME=$(echo "$SECRET_LIST" | grep -E '^DEBUG' | grep -i keystore | head -1)
-  [ -z "$KEYSTORE_SECRET_NAME" ] && KEYSTORE_SECRET_NAME=$(echo "$SECRET_LIST" | grep -E '^DEBUG' | head -1)
-  if [ -n "$KEYSTORE_SECRET_NAME" ]; then
-    echo "✅ Debug keystore secret found in $REPO_SLUG: $KEYSTORE_SECRET_NAME"
-  else
-    warn "No GitHub Secret starting with DEBUG found in $REPO_SLUG."
-    echo "    👉 Add your base64 debug keystore under: GitHub → $REPO_SLUG → Settings → Secrets and variables → Actions (e.g. DEBUG_KEYSTORE_BASE64)."
-  fi
-else
-  warn "Could not list secrets for $REPO_SLUG (gh not authenticated / blocked) — can't verify the debug keystore secret. Check manually."
-fi
-KEYSTORE_SECRET_NAME=${KEYSTORE_SECRET_NAME:-DEBUG_KEYSTORE_BASE64}
-
 # =====================================================================
 # STEP 1 — GITHUB ACTIONS WORKFLOW (created only if missing, never overwritten)
-#   One MANUAL workflow (workflow_dispatch only - Mac minutes are limited):
+#   One MANUAL workflow (workflow_dispatch only):
 #     version  -> computes the version from the latest v* tag
-#     android  -> signed release APK                   [ubuntu]
-#     ios      -> UNSIGNED .ipa for sideloading        [macos]
-#     release  -> GitHub Release vX.Y.Z with the APK/IPA attached (also creates the tag)
+#     web      -> flutter build web (the PWA), base-href /<repo>/
+#     deploy   -> publishes it to GitHub Pages (needs Pages source = "GitHub Actions")
+#     release  -> GitHub Release vX.Y.Z with the web build zip attached (also creates the tag)
 #   Tests are NOT repeated in CI: they run locally before every push.
 #   Needs pubspec.yaml, so it is skipped until the Flutter project exists.
 # =====================================================================
@@ -152,17 +100,12 @@ else
   echo "➕ Creating $WF_FILE"
   cat > "$WF_FILE" << 'WF'
 # Generated by the Flutter environment setup script. Edit freely - it is never overwritten.
-# MANUAL ONLY: run it from GitHub -> Actions -> Build -> Run workflow (keeps macOS minutes under control).
+# MANUAL ONLY: GitHub -> Actions -> Build -> Run workflow.
 name: Build
 
 on:
   workflow_dispatch:
     inputs:
-      platforms:
-        description: 'What to build'
-        type: choice
-        options: [both, android, ios]
-        default: both
       tag:
         description: 'Explicit tag, e.g. v1.2.3 (overrides auto versioning)'
         required: false
@@ -176,7 +119,7 @@ on:
         type: boolean
         default: false
 
-run-name: manually triggered (${{ inputs.platforms }})
+run-name: manually triggered
 
 concurrency:
   group: build
@@ -236,97 +179,56 @@ jobs:
             echo "::error::Version '$VERSION' must look like MAJOR.MINOR.PATCH"
             exit 1
           fi
-          # versionCode = MAJOR*10000 + MINOR*100 + PATCH (strictly increasing)
           CODE=$(( BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + BASH_REMATCH[3] ))
           echo "Version: $VERSION (build $CODE)"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
 
-  android:
+  web:
     needs: version
-    if: ${{ inputs.platforms != 'ios' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - name: Install debug keystore
-        env:
-          KEYSTORE_B64: ${{ secrets.__KEYSTORE_SECRET__ }}
-        run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "::error::__KEYSTORE_SECRET__ secret is empty or missing - APKs would not be updatable"
-            exit 1
-          fi
-          mkdir -p ~/.android
-          printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
-          keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey
       - run: flutter pub get
-      - name: Build release APK (signed with the debug keystore, for sideloading)
-        run: flutter build apk --release --build-name=${{ needs.version.outputs.version }} --build-number=${{ needs.version.outputs.code }}
-      - name: Verify APK is signed with the secret keystore
-        run: |
-          expected=$(keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey \
-            | grep -i 'SHA-256' | grep -oE '([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}' | tr -d ':' | tr 'A-F' 'a-f')
-          apksigner=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/*/apksigner | sort -V | tail -1)
-          actual=$("$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk \
-            | grep -i 'certificate SHA-256 digest' | head -1 | awk '{print $NF}' | tr 'A-F' 'a-f')
-          echo "keystore cert SHA-256: $expected"
-          echo "APK cert SHA-256:      $actual"
-          if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
-            echo "::error::APK is not signed with the __KEYSTORE_SECRET__ key"
-            exit 1
-          fi
-      - name: Name the APK
+      - name: Build web app (PWA)
         env:
-          APP_NAME: ${{ github.event.repository.name }}
+          REPO: ${{ github.event.repository.name }}
+        run: flutter build web --release --base-href "/${REPO}/" --build-name=${{ needs.version.outputs.version }} --build-number=${{ needs.version.outputs.code }}
+      - name: Zip for the release
+        env:
+          REPO: ${{ github.event.repository.name }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/${APP_NAME}-v${VERSION}.apk"
+          (cd build/web && zip -qr "../../dist/${REPO}-web-v${VERSION}.zip" .)
       - uses: actions/upload-artifact@v4
         with:
-          name: apk
-          path: dist/*.apk
+          name: web-zip
+          path: dist/*.zip
           if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
 
-  ios:
-    needs: version
-    if: ${{ inputs.platforms != 'android' }}
-    runs-on: macos-latest
+  deploy:
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - name: Build unsigned iOS app
-        run: flutter build ios --release --no-codesign --build-name=${{ needs.version.outputs.version }} --build-number=${{ needs.version.outputs.code }}
-      - name: Package unsigned IPA (re-signed on your device by AltStore/SideStore/Sideloadly)
-        env:
-          APP_NAME: ${{ github.event.repository.name }}
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          mkdir -p dist/Payload
-          cp -R build/ios/iphoneos/Runner.app dist/Payload/
-          (cd dist && zip -qr "${APP_NAME}-v${VERSION}-unsigned.ipa" Payload && rm -rf Payload)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ipa
-          path: dist/*.ipa
-          if-no-files-found: error
+      - id: deployment
+        uses: actions/deploy-pages@v4
 
   release:
-    needs: [version, android, ios]
-    # Runs when every selected platform succeeded (a skipped platform is fine).
-    if: ${{ !cancelled() && needs.version.result == 'success' && needs.android.result != 'failure' && needs.ios.result != 'failure' }}
+    needs: [version, web]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -334,8 +236,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
+          name: web-zip
           path: dist
-          merge-multiple: true
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -350,13 +252,11 @@ jobs:
           else
             git log -1 --format=%s > notes.md
           fi
-          ls -l dist
           gh release create "v${VERSION}" dist/* --target "$GITHUB_SHA" --title "v${VERSION}" --notes-file notes.md
 WF
-  sed -i "s/__KEYSTORE_SECRET__/$KEYSTORE_SECRET_NAME/g" "$WF_FILE"
   git add -A "$WF_DIR"
   # [skip ci]: a setup commit must not cause a spurious build/version bump.
-  if git commit -q -m "ci: add manual Flutter build/release workflow (generated by Flutter environment setup) [skip ci]"; then
+  if git commit -q -m "ci: add manual Flutter web build/deploy/release workflow (generated by Flutter environment setup) [skip ci]"; then
     COMMITS_MADE=$((COMMITS_MADE + 1))
   else
     warn "Failed to commit workflow."
@@ -367,14 +267,14 @@ fi
 # STEP 2 — CLAUDE.md baseline (managed block) + secret word
 # =====================================================================
 if [ -f pubspec.yaml ]; then
-  LOCAL_CMD="flutter pub get && flutter analyze && flutter test && flutter build apk --debug"
+  LOCAL_CMD="flutter pub get && flutter analyze && flutter test && flutter build web"
 else
-  LOCAL_CMD="flutter analyze && flutter test (once the Flutter project exists: flutter pub get first, then also flutter build apk --debug)"
+  LOCAL_CMD="flutter analyze, flutter test (once the Flutter project exists: flutter pub get first, then also flutter build web)"
 fi
 if [ "$IS_PRIVATE" = "true" ] && [ "$VIS_KNOWN" = "yes" ]; then
   PRIVACY_RULE="This repo is private."
 else
-  PRIVACY_RULE="**This repo is PUBLIC**: nothing sensitive may ever land in it. The build workflow still publishes a GitHub Release with the APK/IPA (the owner wants this)."
+  PRIVACY_RULE="**This repo is PUBLIC**: nothing sensitive may ever land in it. The build workflow publishes a GitHub Release (web build zip) and deploys the PWA to GitHub Pages."
 fi
 
 BASELINE_BEGIN='<!-- BEGIN env-baseline (managed by setup script — edits here are overwritten) -->'
@@ -385,8 +285,11 @@ echo "$BASELINE_BEGIN"
 cat << 'EOF'
 **Environment baseline (Flutter: Android + iOS).** Managed by the setup script — change it there, not here. At session start, re-read this file from disk in case the setup script updated it after it was first loaded.
 
+## What this app is
+A **PWA** (Flutter web) used on Android AND iOS: friends open the URL and "Add to Home Screen". There is no APK/IPA, no signing, no Apple/Google account. Data lives in the browser's local storage on the device (IndexedDB etc.) — never a backend unless the owner says so. All packages must support web.
+
 ## Toolchain
-Flutter (stable) lives in `/opt/flutter` (`flutter`/`dart` are on PATH), Android SDK in `/opt/android-sdk`. iOS can NOT be built or run in this sandbox (needs macOS) — it is only built by CI, as an unsigned IPA. Never claim iOS was tested.
+Flutter (stable) lives in `/opt/flutter` (`flutter`/`dart` are on PATH); no Android SDK. Pre-installed Chromium can be used for web tests (`CHROME_EXECUTABLE=/opt/pw-browsers/chromium`, headless + `--no-sandbox`). iOS Safari can NOT be tested here and the owner has no iOS device: never claim it works on iOS; stick to widely-supported web APIs and flag iOS Safari risks (storage eviction, background timers, haptics, audio autoplay).
 
 ## Branch
 Work on `main` and push directly — **no pull requests**, the owner does not review code. If the session starts on a generated branch (e.g. `claude/...`), finish by squash merging:
@@ -408,37 +311,30 @@ Follow these steps in order, every time:
 6. Optionally have a subagent review the code before pushing.
 
 ## Workflows
-`.github/workflows/build.yml` is **manual only** (`workflow_dispatch`) — never add push/schedule triggers (macOS minutes are limited). The owner starts it from GitHub → Actions → Build → Run workflow (inputs: platforms, tag, notes, force). Do not trigger it yourself unless asked; you can't (Actions API is blocked in this sandbox).
+`.github/workflows/build.yml` is **manual only** (`workflow_dispatch`) — never add push/schedule triggers unless the owner asks. The owner starts it from GitHub → Actions → Build → Run workflow (inputs: tag, notes, force). Do not trigger it yourself unless asked; you can't (Actions API is blocked in this sandbox).
 - `version` → version from the latest `v*` git tag: `feat!:`/`BREAKING CHANGE` → major, `feat:` → minor, anything else → patch; explicit tag input overrides. Refuses to build if only `**.md`/`docs/**` changed since the last release (unless `force`).
-- `android` (ubuntu) → signed release APK. `ios` (macos) → UNSIGNED `.ipa`, sideloaded via AltStore/SideStore/Sideloadly.
-- `release` → GitHub Release `vX.Y.Z` with the built files attached (notes: input, else commit body, else commit subject).
+- `web` → `flutter build web --base-href /<repo>/`. `deploy` → publishes to GitHub Pages (https://<owner>.github.io/<repo>/). Requires the owner to set Settings → Pages → Source = "GitHub Actions" once. `release` → GitHub Release `vX.Y.Z` with the web build zip.
 - __PRIVACY_RULE__
+- Because it is served under `/<repo>/`, use relative asset paths and keep `web/manifest.json` (`start_url`, `scope`) correct.
 - Tests are not repeated in CI — they run locally before every push.
 - The workflow is only generated if missing; once it exists, edit it freely.
-
-## Versioning & signing
-- Version is never hardcoded for CI builds: CI passes `--build-name` / `--build-number` (`MAJOR*10000 + MINOR*100 + PATCH`).
-- Android APKs are signed with the `__KEYSTORE_SECRET__` key (the debug keystore, installed to `~/.android/debug.keystore`) so each one installs over the last. The Android release build type must therefore use the debug signing config. CI fails if the APK's certificate doesn't match the secret. Never rely on an auto-generated keystore.
 
 ## Secrets (public repo!)
 Never hardcode secrets, tokens, keys, passwords, API keys or any personal/sensitive values in code, workflow files, tests, docs or commits.
 Use GitHub Secrets (`${{ secrets.SECRET_NAME }}`) in workflows. Claude cannot create secrets: tell the owner exactly which secret to create and what it contains.
-Never commit keystores (`*.jks`, `*.keystore`), `key.properties`, `local.properties`, `.env`, provisioning profiles or certificates — keep them in `.gitignore`.
+Never commit keystores, `.env`, provisioning profiles or certificates — keep them in `.gitignore`.
 
 ## App principles
 - Data is stored locally on the device wherever possible (this may change later).
-- Distribution: sideloaded only, for the owner and friends. Never publish to Google Play or the App Store.
+- Distribution: a GitHub Pages URL shared with friends. Never publish to Google Play or the App Store.
 
 ## Commit style
 Use conventional commits: `feat:`, `fix:`, `ci:`, `chore:`, `refactor:`, `test:`, `feat!:` for breaking changes.
 
-## GitHub Secrets check
-At session start, verify this repo has a GitHub Secret whose name starts with `DEBUG` (the base64 debug keystore; currently `__KEYSTORE_SECRET__`).
-If missing, tell the user immediately: "⚠️ No debug keystore secret (name starting with DEBUG) in this repo's GitHub Secrets — CI APKs can't be built/signed. Please add it under GitHub → Settings → Secrets and variables → Actions."
 EOF
 echo "$BASELINE_END"
 } | sed -e "s|__LOCAL_CMD__|${LOCAL_CMD//&/\\&}|g" -e "s|__REPO_SLUG__|$REPO_SLUG|g" \
-        -e "s|__KEYSTORE_SECRET__|$KEYSTORE_SECRET_NAME|g" -e "s|__PRIVACY_RULE__|${PRIVACY_RULE//&/\\&}|g" > "$BLOCK_FILE"
+        -e "s|__PRIVACY_RULE__|${PRIVACY_RULE//&/\\&}|g" > "$BLOCK_FILE"
 
 # --- Apply the block (never touches anything outside the markers) ---
 NEW_FILE=$(mktemp)
