@@ -1,0 +1,156 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mucki_maedels/data/app_store.dart';
+import 'package:mucki_maedels/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<AppStore> pumpApp(WidgetTester tester, [Map<String, Object> initial = const {}]) async {
+  SharedPreferences.setMockInitialValues(initial);
+  final store = await AppStore.load();
+  tester.view.physicalSize = const Size(800, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MuckiApp(store: store));
+  await tester.pumpAndSettle();
+  return store;
+}
+
+Future<void> openExercise(WidgetTester tester, String searchText, String tileText) async {
+  await tester.enterText(find.byType(TextField).first, searchText);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(tileText).first);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('list shows families with variants and filters by search', (tester) async {
+    await pumpApp(tester);
+    expect(find.text('Squat'), findsOneWidget); // family header
+    expect(find.text('Olympic barbell'), findsWidgets);
+
+    await tester.enterText(find.byType(TextField).first, 'hip thrust');
+    await tester.pumpAndSettle();
+    expect(find.text('Hip thrust'), findsOneWidget);
+    expect(find.text('Squat'), findsNothing);
+  });
+
+  testWidgets('squat: 1RM known -> working weight, per-side load and warmups', (tester) async {
+    await pumpApp(tester);
+    await openExercise(tester, 'squat', 'Olympic barbell');
+
+    expect(find.text('Set your max'), findsOneWidget);
+    expect(find.text('Working weight'), findsNothing);
+
+    await tester.tap(find.text('Set your max'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '100');
+    await tester.pumpAndSettle();
+    expect(find.text('Estimated 1RM: 100 kg'), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    // Default mode is Bodybuilding: 70% of 100 = 70 kg on a 20 kg bar.
+    expect(find.text('Bodybuilding'), findsWidgets);
+    expect(find.text('70 kg'), findsOneWidget);
+    expect(find.text('20 kg bar + 25 kg per side'), findsOneWidget);
+    expect(find.text('8–12 reps · 1:30 min rest'), findsOneWidget);
+    // Large muscle, 70 kg -> 3 warmups.
+    expect(find.text('Warmups'), findsOneWidget);
+    expect(find.textContaining(' kg × '), findsNWidgets(3));
+  });
+
+  testWidgets('heavy-set route estimates the 1RM with Epley', (tester) async {
+    await pumpApp(tester);
+    await openExercise(tester, 'squat', 'Olympic barbell');
+    await tester.tap(find.text('Set your max'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('My last heavy set'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), '50');
+    await tester.enterText(find.byType(TextField).at(1), '6');
+    await tester.pumpAndSettle();
+    expect(find.text('Estimated 1RM: 60 kg'), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Estimated 1RM from 50 kg × 6'), findsOneWidget);
+  });
+
+  testWidgets('save is disabled for invalid input', (tester) async {
+    await pumpApp(tester);
+    await openExercise(tester, 'squat', 'Olympic barbell');
+    await tester.tap(find.text('Set your max'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('My last heavy set'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), '50');
+    await tester.enterText(find.byType(TextField).at(1), '20'); // above 12 reps
+    await tester.pumpAndSettle();
+    expect(find.text('Estimated 1RM: –'), findsOneWidget);
+  });
+
+  testWidgets('moving the slider changes mode and working weight', (tester) async {
+    final store = await pumpApp(tester, {
+      'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":100}}',
+    });
+    await openExercise(tester, 'squat', 'Olympic barbell');
+    expect(find.text('70 kg'), findsOneWidget);
+
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    slider.onChanged!(0); // Max hypertrophy
+    await tester.pumpAndSettle();
+    expect(store.modeIndex, 0);
+    // 90% of 100 = 90 -> plates 70 -> 90 kg.
+    expect(find.text('90 kg'), findsOneWidget);
+    expect(find.text('3–5 reps · 3 min rest'), findsOneWidget);
+  });
+
+  testWidgets('switching the bar from 20 to 15 kg changes the load', (tester) async {
+    await pumpApp(tester, {
+      'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":100}}',
+    });
+    await openExercise(tester, 'squat', 'Olympic barbell');
+    await tester.tap(find.text('Edit').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('15 kg'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    // 70% of 100 = 70 -> plates 55 -> 70 kg total on a 15 kg bar (27.5 per side).
+    expect(find.text('15 kg bar + 27.5 kg per side'), findsOneWidget);
+  });
+
+  testWidgets('dumbbell exercise has no base card and is per dumbbell', (tester) async {
+    await pumpApp(tester, {
+      'exercise_settings_v1': '{"b-bench-press-dumbbells":{"oneRmKg":30}}',
+    });
+    await openExercise(tester, 'bench press', 'Dumbbells');
+    expect(find.text('Base weight'), findsNothing);
+    expect(find.text('per dumbbell'), findsOneWidget);
+  });
+
+  testWidgets('create a custom exercise, it opens and shows in the list', (tester) async {
+    final store = await pumpApp(tester);
+    await tester.tap(find.text('Custom exercise'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Create exercise'));
+    await tester.pumpAndSettle();
+    expect(find.text('Give the exercise a name.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'Landmine press');
+    await tester.tap(find.text('Main muscle group'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Shoulders · small').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create exercise'));
+    await tester.pumpAndSettle();
+
+    expect(store.customExercises.single.name, 'Landmine press');
+    // Landed on the new exercise's page.
+    expect(find.text('Set your max'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('My exercises'), findsOneWidget);
+    expect(find.text('Landmine press'), findsOneWidget);
+  });
+}
