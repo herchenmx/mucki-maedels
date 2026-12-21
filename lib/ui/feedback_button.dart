@@ -90,8 +90,9 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
   Future<void> _mailApp() async {
     final q = 'subject=${Uri.encodeComponent(_subject)}&body=${Uri.encodeComponent(_body)}';
     await platform.openUrl('mailto:${feedbackAddress()}?$q');
-    if (mounted)
+    if (mounted) {
       setState(() => _note = 'Nothing opened? Then this browser has no email app set up. Your text is still here.');
+    }
   }
 
   @override
