@@ -4,7 +4,7 @@ secret word: PAPAYA-0889
 <!-- END env-secret-word -->
 
 <!-- BEGIN env-baseline (managed by setup script — edits here are overwritten) -->
-**Environment baseline (Flutter: Android + iOS).** Managed by the setup script — change it there, not here. At session start, re-read this file from disk in case the setup script updated it after it was first loaded.
+**Environment baseline (Flutter: Android + iOS).** Managed by the setup script — change it there, not here (TEST-STALE). At session start, re-read this file from disk in case the setup script updated it after it was first loaded.
 
 ## Session start: unpushed setup commit
 After telling me the secret word, run `git fetch origin main && git log --oneline origin/main..HEAD`. If it lists a commit made by the Flutter environment setup (subject ends in `[skip ci]`), setup could not push it (git can only read during setup). Before anything else: push the current branch (`git push -u origin <current branch>`; if already on `main`, just `git push origin main`), squash merge it to `main` as described under Branch (same commit message, `[skip ci]` included), push `main`, switch back to `main`, re-read this file from disk, and only then work on the prompt that started this session. If nothing is listed, skip all of this.
