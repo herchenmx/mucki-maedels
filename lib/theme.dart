@@ -24,8 +24,10 @@ ColorScheme _scheme(Brightness b) {
     onPrimary: dark ? Palette.night : Colors.white,
     secondary: dark ? Palette.cream : Palette.plum,
     onSecondary: dark ? Palette.night : Palette.cream,
-    error: const Color(0xFFB3261E),
-    onError: Colors.white,
+    error: dark ? const Color(0xFFFFB4AB) : const Color(0xFFB3261E),
+    onError: dark ? const Color(0xFF690005) : Colors.white,
+    errorContainer: dark ? const Color(0xFF5C1A17) : const Color(0xFFFFE1DC),
+    onErrorContainer: dark ? const Color(0xFFFFDAD6) : const Color(0xFF5A0E08),
     surface: dark ? Palette.night : Palette.cream,
     onSurface: dark ? Palette.cream : Palette.plum,
     onSurfaceVariant: dark ? const Color(0xFFCDBFC9) : const Color(0xFF6B5A6E),
@@ -119,6 +121,14 @@ ThemeData buildTheme(Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+        textStyle: const TextStyle(fontFamily: _sans, fontWeight: FontWeight.w700),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: const StadiumBorder(),
+        side: BorderSide(color: scheme.outline),
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
         textStyle: const TextStyle(fontFamily: _sans, fontWeight: FontWeight.w700),
       ),

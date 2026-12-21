@@ -74,4 +74,29 @@ void main() {
       expect(classifyStrength(oneRmKg: 20, thresholdsKg: t).level, StrengthLevel.beginner);
     });
   });
+
+  group('level to 1RM (the "I don\'t know" route)', () {
+    double oneRm(StrengthLevel l, {SizeCategory size = SizeCategory.large, Equipment eq = Equipment.machine, double? base}) =>
+        oneRmForLevelKg(level: l, size: size, bodyweightKg: 55, equipment: eq, baseKg: base);
+
+    test('matches the bodyweight ratio of the level, rounded to 0.5 kg', () {
+      expect(oneRm(StrengthLevel.beginner), 27.5); // 55 x 0.5
+      expect(oneRm(StrengthLevel.intermediate), 71.5); // 55 x 1.3
+      expect(oneRm(StrengthLevel.elite, size: SizeCategory.small), 44.0); // 55 x 0.8
+      expect(oneRm(StrengthLevel.novice, size: SizeCategory.medium), 30.5); // 55 x 0.55 = 30.25, rounded to 0.5
+    });
+
+    test('is consistent with classifying it again', () {
+      for (final l in StrengthLevel.values) {
+        final kg = oneRm(l);
+        final t = thresholds(SizeCategory.large, Equipment.machine);
+        expect(classifyStrength(oneRmKg: kg, thresholdsKg: t).level, l, reason: l.label);
+      }
+    });
+
+    test('never below the equipment base once it is known', () {
+      expect(oneRm(StrengthLevel.beginner, size: SizeCategory.small, eq: Equipment.barbell, base: 20), 20);
+      expect(oneRm(StrengthLevel.beginner, size: SizeCategory.small, eq: Equipment.barbell), 11); // base unknown: no floor
+    });
+  });
 }

@@ -4,14 +4,15 @@ import 'equipment.dart';
 import 'muscle_group.dart';
 
 enum StrengthLevel {
-  beginner('Beginner'),
-  novice('Novice'),
-  intermediate('Intermediate'),
-  advanced('Advanced'),
-  elite('Elite');
+  beginner('Beginner', 'Just started, or still learning the movement.'),
+  novice('Novice', 'Training regularly for a few months; weights still go up often.'),
+  intermediate('Intermediate', 'Training consistently for a year or more; progress comes more slowly.'),
+  advanced('Advanced', 'Several years of dedicated training; progress takes months.'),
+  elite('Elite', 'Competition-level strength.');
 
-  const StrengthLevel(this.label);
+  const StrengthLevel(this.label, this.description);
   final String label;
+  final String description;
 }
 
 /// Bodyweight ratio of the Beginner level, and the step to each next level,
@@ -53,6 +54,26 @@ List<double> levelThresholdsKg({
     out.add(math.max(raw[i], floor));
   }
   return out;
+}
+
+/// The 1RM (total weight, base included) that sits at [level]: what the user is
+/// assumed to lift when they only know their level, not their max. Same scale as
+/// [levelThresholdsKg], so for dumbbells this is the total for the pair.
+/// [baseKg] null = base not known yet, so no floor is applied.
+double oneRmForLevelKg({
+  required StrengthLevel level,
+  required SizeCategory size,
+  required double bodyweightKg,
+  required Equipment equipment,
+  double? baseKg,
+}) {
+  final kg = levelThresholdsKg(
+    size: size,
+    bodyweightKg: bodyweightKg,
+    equipment: equipment,
+    baseKg: baseKg ?? 0,
+  )[level.index];
+  return (kg * 2).round() / 2; // nearest 0.5 kg
 }
 
 class StrengthResult {

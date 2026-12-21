@@ -20,15 +20,32 @@ TextStyle? helperStyle(BuildContext context) => Theme.of(context)
 
 /// A card with a header (and an optional action at its right) and content below.
 class SectionCard extends StatelessWidget {
-  const SectionCard({super.key, required this.title, required this.children, this.trailing});
+  const SectionCard({
+    super.key,
+    required this.title,
+    required this.children,
+    this.trailing,
+    this.isError = false,
+  });
 
   final String title;
+
+  /// Red card for something the user must fix before the page can go on.
+  final bool isError;
   final Widget? trailing;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Card(
+      color: isError ? scheme.errorContainer : null,
+      shape: isError
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+              side: BorderSide(color: scheme.error, width: 2),
+            )
+          : null,
       child: Padding(
         padding: const EdgeInsets.all(22),
         child: Column(

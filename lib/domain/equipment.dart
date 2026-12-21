@@ -1,22 +1,20 @@
 enum Equipment {
-  barbell('Barbell', 2.5, 20, [20, 15]),
-  dumbbell('Dumbbell', 2, 0, []),
-  machine('Machine', 1, 0, []),
-  smith('Smith machine', 2.5, 10, [10]),
-  plateLoaded('Plate-loaded machine', 2.5, 30, [30]);
+  barbell('Barbell', 2.5, [20, 15]),
+  dumbbell('Dumbbell', 2, []),
+  machine('Machine', 1, []),
+  smith('Smith machine', 2.5, [10]),
+  plateLoaded('Plate-loaded machine', 2.5, [30]);
 
-  const Equipment(this.label, this.incrementKg, this.defaultBaseKg, this.baseOptions);
+  const Equipment(this.label, this.incrementKg, this.baseOptions);
 
   final String label;
 
   /// Smallest weight step the lifter can add (for dumbbells: per dumbbell).
   final double incrementKg;
 
-  /// Fixed weight that is always on the equipment before any plates: the empty
-  /// bar, the Smith carriage, a sled. Editable per exercise.
-  final double defaultBaseKg;
-
-  /// Quick-pick values shown as chips when editing the base.
+  /// Quick-pick suggestions shown as chips when entering the base weight (the
+  /// fixed weight on the equipment before any plates). Only suggestions: the
+  /// base is never assumed, the user has to set it.
   final List<double> baseOptions;
 
   /// Dumbbells are the whole load, so they have no base.

@@ -21,8 +21,7 @@ String describeLoad({
     final side = '${formatKg(plates / 2)} kg per side';
     final detail = platesText == null || platesText.isEmpty ? '' : ' ($platesText)';
     if (baseKg <= 0) return '$side$detail';
-    final word = equipment == Equipment.barbell ? 'bar' : 'base';
-    return '${formatKg(baseKg)} kg $word + $side$detail';
+    return '${formatKg(baseKg)} kg base + $side$detail';
   }
 
   if (baseKg <= 0) return '';

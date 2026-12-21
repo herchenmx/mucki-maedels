@@ -91,8 +91,8 @@ void main() {
 
   group('describeLoad', () {
     test('barbell is described per side', () {
-      expect(describeLoad(totalKg: 60, equipment: Equipment.barbell, baseKg: 20), '20 kg bar + 20 kg per side');
-      expect(describeLoad(totalKg: 42.5, equipment: Equipment.barbell, baseKg: 20), '20 kg bar + 11.25 kg per side');
+      expect(describeLoad(totalKg: 60, equipment: Equipment.barbell, baseKg: 20), '20 kg base + 20 kg per side');
+      expect(describeLoad(totalKg: 42.5, equipment: Equipment.barbell, baseKg: 20), '20 kg base + 11.25 kg per side');
     });
     test('sleds and Smith are per side too', () {
       expect(describeLoad(totalKg: 117, equipment: Equipment.plateLoaded, baseKg: 50), '50 kg base + 33.5 kg per side');
@@ -104,7 +104,7 @@ void main() {
     test('plates in brackets', () {
       expect(
         describeLoad(totalKg: 62.5, equipment: Equipment.barbell, baseKg: 20, platesText: '20 kg + 1 kg + 0.25 kg'),
-        '20 kg bar + 21.25 kg per side (20 kg + 1 kg + 0.25 kg)',
+        '20 kg base + 21.25 kg per side (20 kg + 1 kg + 0.25 kg)',
       );
     });
     test('empty bar and dumbbells', () {

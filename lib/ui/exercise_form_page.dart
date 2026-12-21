@@ -25,7 +25,6 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
   late final TextEditingController _base;
   late Equipment _equipment;
   MuscleGroup? _muscle;
-  bool _baseTouched = false;
   String? _error;
 
   @override
@@ -35,8 +34,8 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     _name = TextEditingController(text: e?.name ?? '');
     _equipment = e?.equipment ?? Equipment.machine;
     _muscle = e?.muscle;
-    _base = TextEditingController(text: formatKg(e?.defaultBaseKg ?? _equipment.defaultBaseKg));
-    _baseTouched = e != null;
+    // Never pre-filled: the base weight is whatever the user knows it to be.
+    _base = TextEditingController(text: e?.baseKg == null ? '' : formatKg(e!.baseKg!));
   }
 
   @override
@@ -49,14 +48,15 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
   Future<void> _save() async {
     final name = _name.text.trim();
     final muscle = _muscle;
-    final base = _equipment.hasBase ? parseKg(_base.text) : 0.0;
+    final baseText = _base.text.trim();
+    final base = _equipment.hasBase && baseText.isNotEmpty ? parseKg(baseText) : null;
     String? error;
     if (name.isEmpty) {
       error = 'Give the exercise a name.';
     } else if (muscle == null) {
       error = 'Pick the main muscle group.';
-    } else if (base == null || base < 0 || base > 500) {
-      error = 'Enter the base weight between 0 and 500 kg (0 if there is none).';
+    } else if (_equipment.hasBase && baseText.isNotEmpty && (base == null || base < 0 || base > 500)) {
+      error = 'Enter the base weight between 0 and 500 kg (0 if there is none), or leave it empty.';
     }
     if (error != null) {
       setState(() => _error = error);
@@ -111,10 +111,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
               ],
               onChanged: (v) {
                 if (v == null) return;
-                setState(() {
-                  _equipment = v;
-                  if (!_baseTouched) _base.text = formatKg(v.defaultBaseKg);
-                });
+                setState(() => _equipment = v);
               },
             ),
             const SizedBox(height: 16),
@@ -129,15 +126,11 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
             ),
             if (_equipment.hasBase) ...[
               const SizedBox(height: 16),
-              KgField(
-                controller: _base,
-                label: 'Base weight',
-                onChanged: (_) => _baseTouched = true,
-              ),
+              KgField(controller: _base, label: 'Equipment base weight (optional)'),
               const SizedBox(height: 4),
               Text(
-                'What is always on before you add plates: the empty bar, the carriage, a sled. '
-                'Use 0 if there is none. You can change it per exercise later.',
+                'What your equipment weighs before any plates go on. Leave it empty if you do not know yet: '
+                'you will be asked for it on the exercise page, and nothing is calculated until it is set.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],

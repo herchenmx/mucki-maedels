@@ -36,7 +36,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final reloaded = AppStore(prefs);
     expect(reloaded.customExercises.single.name, 'Landmine press');
-    expect(reloaded.customExercises.single.defaultBaseKg, 15);
+    expect(reloaded.customExercises.single.baseKg, 15);
     expect(reloaded.customExercises.single.muscle, MuscleGroup.shoulders);
   });
 

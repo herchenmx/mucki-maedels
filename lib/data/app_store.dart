@@ -27,12 +27,19 @@ class AppStore extends ChangeNotifier {
   List<Exercise> _custom = [];
   final Map<String, ExerciseSettings> _settings = {};
   int _modeIndex = 2;
+  bool _modeChosen = false;
+  bool _platesChosen = false;
   double? _bodyweightKg;
   List<double> _plates = List.of(plateSizesKg);
 
   List<Exercise> get customExercises => List.unmodifiable(_custom);
   List<Exercise> get allExercises => [...builtInExercises, ..._custom];
   int get modeIndex => _modeIndex;
+
+  /// True once the user picked a mode or plates themselves (both have a default
+  /// that is shown before that). Used to tick off the checklist on exercise pages.
+  bool get modeChosen => _modeChosen;
+  bool get platesChosen => _platesChosen;
   double? get bodyweightKg => _bodyweightKg;
 
   /// Plate sizes the lifter has (shared by all plate-loaded exercises).
@@ -56,6 +63,8 @@ class AppStore extends ChangeNotifier {
       }
     }
     final rawPlates = _prefs.getStringList(_platesKey);
+    _platesChosen = rawPlates != null;
+    _modeChosen = _prefs.containsKey(_modeKey);
     if (rawPlates != null) {
       final parsed = rawPlates.map(double.tryParse).whereType<double>().where(plateSizesKg.contains).toSet();
       if (parsed.isNotEmpty) _plates = (parsed.toList()..sort());
@@ -78,6 +87,7 @@ class AppStore extends ChangeNotifier {
 
   Future<void> setMode(int index) async {
     _modeIndex = index.clamp(0, trainingModes.length - 1);
+    _modeChosen = true;
     notifyListeners();
     await _prefs.setInt(_modeKey, _modeIndex);
   }
@@ -87,6 +97,7 @@ class AppStore extends ChangeNotifier {
     final next = sizes.toSet().where(plateSizesKg.contains).toList()..sort();
     if (next.isEmpty) return;
     _plates = next;
+    _platesChosen = true;
     notifyListeners();
     await _prefs.setStringList(_platesKey, next.map((e) => e.toString()).toList());
   }

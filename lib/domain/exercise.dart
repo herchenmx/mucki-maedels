@@ -23,12 +23,11 @@ class Exercise {
   final Equipment equipment;
   final MuscleGroup muscle;
 
-  /// Overrides the equipment's default base (e.g. a trap bar).
+  /// Base weight the user typed when creating a custom exercise; null = not set.
+  /// Built-in exercises never carry one (the base is never assumed).
   final double? baseKg;
   final List<double>? baseOptions;
   final bool isCustom;
-
-  double get defaultBaseKg => equipment.hasBase ? (baseKg ?? equipment.defaultBaseKg) : 0;
 
   List<double> get quickBaseOptions => equipment.hasBase ? (baseOptions ?? equipment.baseOptions) : const [];
 
