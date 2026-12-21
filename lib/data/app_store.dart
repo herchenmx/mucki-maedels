@@ -22,7 +22,6 @@ class AppStore extends ChangeNotifier {
   static const _modeKey = 'training_mode_v1';
   static const _bodyweightKey = 'bodyweight_kg_v1';
   static const _platesKey = 'plates_available_v1';
-  static const _tweaksKey = 'training_tweaks_v1';
   static const _doneKey = 'workout_done_v1';
 
   final SharedPreferences _prefs;
@@ -30,7 +29,6 @@ class AppStore extends ChangeNotifier {
   final Map<String, ExerciseSettings> _settings = {};
   int _modeIndex = 2;
   bool _modeChosen = false;
-  ModeTweaks _tweaks = ModeTweaks.none;
   double? _bodyweightKg;
   List<double> _plates = [];
 
@@ -53,16 +51,12 @@ class AppStore extends ChangeNotifier {
   List<double> get plates => List.unmodifiable(_plates);
   PlateSet get plateSet => PlateSet(_plates);
 
-  /// The mode with the user's own sets, reps and rest applied.
-  TrainingMode get mode => baseMode.tweaked(_tweaks);
-
-  /// The mode as the slider has it, without the user's own numbers.
+  /// The mode as the slider has it. Each exercise can put its own sets, reps and
+  /// rest on top: see [modeFor].
   TrainingMode get baseMode => trainingModes[_modeIndex];
-  ModeTweaks get tweaks => _tweaks;
 
-  /// True while any of sets, reps or rest is the user's own. Only then can they
-  /// set their own working weight too.
-  bool get isCustomised => !_tweaks.isEmpty;
+  /// The mode with this exercise's own sets, reps and rest applied.
+  TrainingMode modeFor(String exerciseId) => baseMode.tweaked(settingsFor(exerciseId).tweaks);
 
   ExerciseSettings settingsFor(String exerciseId) => _settings[exerciseId] ?? const ExerciseSettings();
 
@@ -103,12 +97,6 @@ class AppStore extends ChangeNotifier {
     } on FormatException {
       // Corrupt data: forget the ticks.
     }
-    try {
-      final t = _prefs.getString(_tweaksKey);
-      if (t != null) _tweaks = ModeTweaks.fromJson(jsonDecode(t));
-    } on FormatException {
-      // Corrupt data: use the mode's own numbers.
-    }
     final bw = _prefs.getDouble(_bodyweightKey);
     if (bw != null && bw >= 20 && bw <= 400) _bodyweightKg = bw;
     final m = _prefs.getInt(_modeKey);
@@ -130,12 +118,6 @@ class AppStore extends ChangeNotifier {
     _modeChosen = true;
     notifyListeners();
     await _prefs.setInt(_modeKey, _modeIndex);
-  }
-
-  Future<void> setTweaks(ModeTweaks tweaks) async {
-    _tweaks = tweaks;
-    notifyListeners();
-    await _prefs.setString(_tweaksKey, jsonEncode(tweaks.toJson()));
   }
 
   Future<void> setPlates(Iterable<double> sizes) async {

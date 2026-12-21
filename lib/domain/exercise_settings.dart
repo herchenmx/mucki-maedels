@@ -1,4 +1,5 @@
 import 'one_rep_max.dart';
+import 'training_mode.dart';
 
 /// What the user told the app about one exercise.
 class ExerciseSettings {
@@ -9,6 +10,7 @@ class ExerciseSettings {
     this.heavyReps,
     this.levelGuess,
     this.workingKg,
+    this.tweaks = ModeTweaks.none,
   });
 
   /// Known or estimated 1RM, total weight (base included).
@@ -30,23 +32,30 @@ class ExerciseSettings {
   /// have customised sets, reps or rest; null = use the calculated one.
   final double? workingKg;
 
+  /// The user's own sets, reps and rest for this exercise (null fields = the mode's).
+  final ModeTweaks tweaks;
+
+  bool get isCustomised => !tweaks.isEmpty;
+
   bool get hasOneRm => oneRmKg != null;
   bool get isLevelGuess => levelGuess != null;
   bool get isEstimated => heavyWeightKg != null && heavyReps != null && heavyReps! > 1;
 
-  ExerciseSettings withKnownOneRm(double kg) => ExerciseSettings(oneRmKg: kg, baseKg: baseKg, workingKg: workingKg);
+  ExerciseSettings withKnownOneRm(double kg) =>
+      ExerciseSettings(oneRmKg: kg, baseKg: baseKg, workingKg: workingKg, tweaks: tweaks);
 
   ExerciseSettings withHeavySet(double weightKg, int reps) => ExerciseSettings(
     oneRmKg: estimateOneRepMax(weightKg, reps),
     baseKg: baseKg,
     workingKg: workingKg,
+    tweaks: tweaks,
     heavyWeightKg: weightKg,
     heavyReps: reps,
   );
 
   /// 1RM estimated from bodyweight and the level the user picked.
   ExerciseSettings withLevelGuess(double oneRmKg, int level) =>
-      ExerciseSettings(oneRmKg: oneRmKg, baseKg: baseKg, levelGuess: level, workingKg: workingKg);
+      ExerciseSettings(oneRmKg: oneRmKg, baseKg: baseKg, levelGuess: level, workingKg: workingKg, tweaks: tweaks);
 
   ExerciseSettings withBase(double kg) => ExerciseSettings(
     oneRmKg: oneRmKg,
@@ -55,6 +64,7 @@ class ExerciseSettings {
     heavyReps: heavyReps,
     levelGuess: levelGuess,
     workingKg: workingKg,
+    tweaks: tweaks,
   );
 
   /// Own working weight, or null to go back to the calculated one.
@@ -65,6 +75,18 @@ class ExerciseSettings {
     heavyReps: heavyReps,
     levelGuess: levelGuess,
     workingKg: kg,
+    tweaks: tweaks,
+  );
+
+  /// Own sets, reps and rest for this exercise ([ModeTweaks.none] = the mode's).
+  ExerciseSettings withTweaks(ModeTweaks t) => ExerciseSettings(
+    oneRmKg: oneRmKg,
+    baseKg: baseKg,
+    heavyWeightKg: heavyWeightKg,
+    heavyReps: heavyReps,
+    levelGuess: levelGuess,
+    workingKg: workingKg,
+    tweaks: t,
   );
 
   Map<String, Object?> toJson() => {
@@ -74,6 +96,7 @@ class ExerciseSettings {
     'heavyReps': heavyReps,
     'levelGuess': levelGuess,
     'workingKg': workingKg,
+    'tweaks': tweaks.isEmpty ? null : tweaks.toJson(),
   };
 
   factory ExerciseSettings.fromJson(Object? json) {
@@ -86,6 +109,7 @@ class ExerciseSettings {
       heavyReps: json['heavyReps'] is num ? (json['heavyReps'] as num).toInt() : null,
       levelGuess: json['levelGuess'] is num ? (json['levelGuess'] as num).toInt() : null,
       workingKg: d('workingKg'),
+      tweaks: ModeTweaks.fromJson(json['tweaks']),
     );
   }
 }

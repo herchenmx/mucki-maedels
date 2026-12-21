@@ -69,9 +69,9 @@ class ExercisePage extends StatelessWidget {
     if (reps != null) await store.toggleStep(exId, sig, step.id, reps: reps);
   }
 
-  Future<void> _customise(BuildContext context) async {
-    final tweaks = await showCustomiseSheet(context, base: store.baseMode, current: store.mode);
-    if (tweaks != null) await store.setTweaks(tweaks);
+  Future<void> _customise(BuildContext context, Exercise ex, ExerciseSettings s) async {
+    final tweaks = await showCustomiseSheet(context, base: store.baseMode, current: store.modeFor(ex.id));
+    if (tweaks != null) await store.saveSettings(ex.id, s.withTweaks(tweaks));
   }
 
   Future<void> _editWorking(
@@ -151,7 +151,7 @@ class ExercisePage extends StatelessWidget {
         // The base weight is never assumed: null = the user has not set it yet.
         // Equipment without a base (dumbbells) needs none.
         final double? base = ex.equipment.hasBase ? (s.baseKg ?? (ex.isCustom ? ex.baseKg : null)) : 0.0;
-        final mode = store.mode;
+        final mode = store.modeFor(ex.id);
         final oneRm = s.oneRmKg;
         final plateSet = ex.equipment.usesPlates ? store.plateSet : null;
         final platesMissing = plateSet != null && store.plates.isEmpty;
@@ -159,7 +159,7 @@ class ExercisePage extends StatelessWidget {
             ? null
             : workingWeightKg(oneRmKg: oneRm, mode: mode, equipment: ex.equipment, baseKg: base, plateSet: plateSet);
         // Their own weight only counts while sets, reps or rest are customised.
-        final ownKg = store.isCustomised ? s.workingKg : null;
+        final ownKg = s.isCustomised ? s.workingKg : null;
         final working = calculated == null || base == null || ownKg == null
             ? calculated
             : snapOwnWorkingKg(kg: ownKg, equipment: ex.equipment, baseKg: base, plateSet: plateSet);
@@ -225,7 +225,12 @@ class ExercisePage extends StatelessWidget {
                   onGuess: () => _guessMax(context, ex, s, base),
                 ),
                 const SizedBox(height: 12),
-                _ModeCard(store: store, mode: mode, onCustomise: () => _customise(context)),
+                _ModeCard(
+                  store: store,
+                  mode: mode,
+                  customised: s.isCustomised,
+                  onCustomise: () => _customise(context, ex, s),
+                ),
                 if (ex.equipment.hasBase) ...[
                   const SizedBox(height: 12),
                   _BaseCard(baseKg: base, onEdit: () => _editBase(context, ex, s, base)),
@@ -249,7 +254,7 @@ class ExercisePage extends StatelessWidget {
                     workingKg: working,
                     baseKg: base,
                     plateSet: plateSet,
-                    customised: store.isCustomised,
+                    customised: s.isCustomised,
                     isOwn: ownKg != null,
                     onEdit: () => _editWorking(context, ex, s, calculated!, working),
                   ),
@@ -726,9 +731,10 @@ class _PlatesCard extends StatelessWidget {
 }
 
 class _ModeCard extends StatelessWidget {
-  const _ModeCard({required this.store, required this.mode, required this.onCustomise});
+  const _ModeCard({required this.store, required this.mode, required this.customised, required this.onCustomise});
 
   final AppStore store;
+  final bool customised;
   final VoidCallback onCustomise;
   final TrainingMode mode;
 
@@ -758,13 +764,13 @@ class _ModeCard extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text('${mode.sets} sets · ${mode.repsLabel} · ${mode.percentLabel} · ${mode.restLabel}'),
-        if (store.isCustomised) Text('Some of these are your own numbers.', style: helperStyle(context)),
+        if (customised) Text('Some of these are your own numbers.', style: helperStyle(context)),
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton(
             onPressed: onCustomise,
-            child: Text(store.isCustomised ? 'Change my numbers' : 'Customise sets, reps and rest'),
+            child: Text(customised ? 'Change my numbers' : 'Customise sets, reps and rest'),
           ),
         ),
         if (!store.modeChosen) ...[

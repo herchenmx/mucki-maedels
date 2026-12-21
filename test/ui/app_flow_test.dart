@@ -618,7 +618,7 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(store.isCustomised, isTrue);
+    expect(store.settingsFor('b-squat-olympic-barbell').isCustomised, isTrue);
     expect(find.text('5 sets · 8–10 reps · 55% of 1RM · 1:30 min rest'), findsOneWidget);
     expect(find.text('Some of these are your own numbers.'), findsOneWidget);
     // The timeline follows: 5 normal sets with the new reps and rest.
@@ -645,7 +645,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Use the numbers of'));
     await tester.pumpAndSettle();
-    expect(store.isCustomised, isFalse);
+    expect(store.settingsFor('b-squat-olympic-barbell').isCustomised, isFalse);
     expect(find.text('40 kg'), findsOneWidget);
     expect(find.text('Set my own weight'), findsNothing);
     expect(find.text('Normal set #3 of 3'), findsOneWidget);
@@ -655,12 +655,27 @@ void main() {
     await pumpApp(tester, {
       'training_mode_v1': 3,
       'plates_available_v1': ['10.0'],
-      'training_tweaks_v1': '{"sets":2}',
-      'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":71.5,"baseKg":20,"workingKg":57}}',
+      'exercise_settings_v1':
+          '{"b-squat-olympic-barbell":{"oneRmKg":71.5,"baseKg":20,"workingKg":57,"tweaks":{"sets":2}}}',
     }, false);
     await openExercise(tester, 'squat', 'Olympic barbell');
     // 57 kg is about 18.75 kg a side; with only 10 kg plates the closest is 20 a side = 60 kg.
     expect(find.text('Working weight · your own'), findsOneWidget);
     expect(find.text('60 kg'), findsOneWidget);
+  });
+
+  testWidgets('own sets, reps and rest belong to one exercise only', (tester) async {
+    final store = await pumpApp(tester, {
+      'training_mode_v1': 3,
+      'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":71.5,"baseKg":20,"tweaks":{"sets":5}},'
+          '"b-front-squat":{"oneRmKg":60,"baseKg":20}}',
+    });
+    expect(store.modeFor('b-squat-olympic-barbell').sets, 5);
+    expect(store.modeFor('b-front-squat').sets, 3);
+    expect(store.modeFor('b-front-squat').restSeconds, 60);
+    await openExercise(tester, 'front squat', 'Front squat');
+    expect(find.text('Customise sets, reps and rest'), findsOneWidget); // nothing customised here
+    expect(find.text('Some of these are your own numbers.'), findsNothing);
+    expect(find.text('Normal set #3 of 3'), findsOneWidget);
   });
 }
