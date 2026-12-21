@@ -610,7 +610,7 @@ class _PlatesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SectionCard(
-      title: 'Available plates',
+      title: 'Your available plates',
       children: [
         Text(
           'Tap the sizes you have. The same plates are used for every barbell, Smith and '

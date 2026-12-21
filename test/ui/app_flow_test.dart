@@ -233,7 +233,7 @@ void main() {
       'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":100,"baseKg":20}}',
     });
     await openExercise(tester, 'squat', 'Olympic barbell');
-    expect(find.text('Available plates'), findsOneWidget);
+    expect(find.text('Your available plates'), findsOneWidget);
     expect(find.text('20 kg base + 25 kg per side (25 kg)'), findsNWidgets(2)); // working card + last loading row
 
     await tester.tap(find.widgetWithText(FilterChip, '25 kg'));
@@ -245,7 +245,7 @@ void main() {
   testWidgets('no plates card for dumbbells or selectorised machines', (tester) async {
     await pumpApp(tester);
     await openExercise(tester, 'lat pulldown', 'Lat pulldown');
-    expect(find.text('Available plates'), findsNothing);
+    expect(find.text('Your available plates'), findsNothing);
   });
 
   testWidgets('sled is loaded per side with plates in brackets', (tester) async {
@@ -253,7 +253,7 @@ void main() {
       'exercise_settings_v1': '{"b-leg-press-sled":{"oneRmKg":200,"baseKg":30}}',
     });
     await openExercise(tester, 'sled', 'Leg press (Sled)');
-    expect(find.text('Available plates'), findsOneWidget);
+    expect(find.text('Your available plates'), findsOneWidget);
     // 70% of 200 = 140 on a 30 kg sled -> 55 kg a side = 2x 25 + 5.
     expect(find.text('30 kg base + 55 kg per side (2× 25 kg + 5 kg)'), findsNWidgets(2)); // working card + last loading row
   });
@@ -285,7 +285,7 @@ void main() {
     });
     await openExercise(tester, 'squat', 'Olympic barbell');
 
-    final headers = ['Your max', 'Your strength level', 'Your equipment base weight', 'Available plates', 'Your training mode', 'Warmup sets'];
+    final headers = ['Your max', 'Your strength level', 'Your equipment base weight', 'Your available plates', 'Your training mode', 'Warmup sets'];
     final sizes = [for (final h in headers) sizeOf(tester, find.text(h))];
     // Same style for all headers.
     expect(sizes.toSet().length, 1, reason: '$sizes');
@@ -308,7 +308,7 @@ void main() {
       'Your max',
       'Your training mode',
       'Your equipment base weight',
-      'Available plates',
+      'Your available plates',
       'Working weight',
       'Warmup sets',
       'Your strength level',
