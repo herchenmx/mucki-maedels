@@ -16,6 +16,9 @@ extension type _Bridge._(JSObject _) implements JSObject {
   external JSPromise<JSBoolean> notify(String title, String body);
   external JSPromise<JSAny?> syncState(bool enabled, double? lastExport, double baseline, double? lastNotified);
   external void onVisible(JSFunction callback);
+  external void open(String url);
+  external JSPromise<JSBoolean> copy(String text);
+  external String device();
 }
 
 class WebPlatform implements BackupPlatform {
@@ -63,6 +66,15 @@ class WebPlatform implements BackupPlatform {
         )
         .toDart;
   }
+
+  @override
+  Future<void> openUrl(String url) async => _bridge?.open(url);
+
+  @override
+  Future<bool> copyText(String text) async => (await _bridge?.copy(text).toDart)?.toDart ?? false;
+
+  @override
+  String get deviceInfo => _bridge?.device() ?? 'unknown';
 
   @override
   void onAppVisible(void Function() callback) => _bridge?.onVisible(callback.toJS);

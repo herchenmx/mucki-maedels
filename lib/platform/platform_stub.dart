@@ -24,5 +24,11 @@ class StubPlatform implements BackupPlatform {
     required DateTime? lastNotified,
   }) async {}
   @override
+  Future<void> openUrl(String url) async {}
+  @override
+  Future<bool> copyText(String text) async => false;
+  @override
+  String get deviceInfo => 'unknown';
+  @override
   void onAppVisible(void Function() callback) {}
 }

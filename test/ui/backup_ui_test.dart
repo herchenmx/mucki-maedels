@@ -3,46 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mucki_maedels/data/app_store.dart';
 import 'package:mucki_maedels/main.dart';
 import 'package:mucki_maedels/platform/platform.dart';
+
+import '../fake_platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-class FakePlatform implements BackupPlatform {
-  SaveOutcome outcome = SaveOutcome.saved;
-  String? pickResult;
-  String permission = 'default';
-  String permissionAfterAsk = 'granted';
-  final saved = <(String, String)>[];
-  final notifications = <String>[];
-
-  @override
-  Future<SaveOutcome> saveBackup(String filename, String contents) async {
-    saved.add((filename, contents));
-    return outcome;
-  }
-
-  @override
-  Future<String?> pickBackup() async => pickResult;
-  @override
-  Future<bool?> requestPersistence() async => true;
-  @override
-  String get notificationPermission => permission;
-  @override
-  Future<String> requestNotificationPermission() async => permission = permissionAfterAsk;
-  @override
-  Future<bool> notify(String title, String body) async {
-    notifications.add(title);
-    return true;
-  }
-
-  @override
-  Future<void> syncReminderState({
-    required bool enabled,
-    required DateTime? lastExport,
-    required DateTime baseline,
-    required DateTime? lastNotified,
-  }) async {}
-  @override
-  void onAppVisible(void Function() callback) {}
-}
 
 Future<(AppStore, FakePlatform)> pump(
   WidgetTester tester, {

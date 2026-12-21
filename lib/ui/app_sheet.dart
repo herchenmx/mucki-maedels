@@ -2,6 +2,9 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
+/// How many sheets are open. The floating feedback button hides while one is.
+final ValueNotifier<int> openSheets = ValueNotifier<int>(0);
+
 /// The ONE way to ask the user for something: a bottom sheet. Everything that
 /// used to be a dialog or a plain bottom sheet goes through here, so they all
 /// look and behave the same.
@@ -9,6 +12,19 @@ import 'package:material_ui/material_ui.dart';
 /// The sheet has a coloured border, the page behind it is darkened strongly and
 /// blurred, so the sheet clearly stands out. Returns what the content pops.
 Future<T?> showAppSheet<T>(
+  BuildContext context, {
+  required String title,
+  required WidgetBuilder builder,
+}) async {
+  openSheets.value++;
+  try {
+    return await _show<T>(context, title: title, builder: builder);
+  } finally {
+    openSheets.value--;
+  }
+}
+
+Future<T?> _show<T>(
   BuildContext context, {
   required String title,
   required WidgetBuilder builder,

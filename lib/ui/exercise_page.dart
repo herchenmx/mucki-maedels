@@ -200,6 +200,7 @@ class ExercisePage extends StatelessWidget {
                     PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ],
                 ),
+              const SizedBox(width: 64), // room for the floating feedback button
             ],
           ),
           body: CenteredBody(

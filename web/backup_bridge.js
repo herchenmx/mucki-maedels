@@ -138,4 +138,23 @@ window.muckiBackup = {
       if (!document.hidden) callback();
     });
   },
+
+  // Opens a mailto: link (the phone's mail app) or a web page.
+  open(url) {
+    if (url.startsWith('mailto:')) window.location.href = url;
+    else window.open(url, '_blank', 'noopener');
+  },
+
+  async copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
+
+  device() {
+    return navigator.userAgent || 'unknown';
+  },
 };

@@ -35,6 +35,15 @@ abstract class BackupPlatform {
     required DateTime? lastNotified,
   });
 
+  /// Opens a link (mailto: or https:) in the browser or the phone's own app.
+  Future<void> openUrl(String url);
+
+  /// Copies text to the clipboard. false = the browser refused.
+  Future<bool> copyText(String text);
+
+  /// Browser and device, as the browser reports it (for feedback).
+  String get deviceInfo;
+
   /// Calls [callback] whenever the app returns to the foreground.
   void onAppVisible(void Function() callback);
 }
