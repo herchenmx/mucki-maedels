@@ -90,21 +90,8 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
   Future<void> _mailApp() async {
     final q = 'subject=${Uri.encodeComponent(_subject)}&body=${Uri.encodeComponent(_body)}';
     await platform.openUrl('mailto:${feedbackAddress()}?$q');
-    if (mounted) setState(() => _note = 'If no mail app opened, use one of the other two buttons.');
-  }
-
-  Future<void> _gmail() async {
-    final q =
-        'view=cm&to=${Uri.encodeComponent(feedbackAddress())}'
-        '&su=${Uri.encodeComponent(_subject)}&body=${Uri.encodeComponent(_body)}';
-    await platform.openUrl('https://mail.google.com/mail/?$q');
-  }
-
-  Future<void> _copy() async {
-    final ok = await platform.copyText('To: ${feedbackAddress()}\nSubject: $_subject\n\n$_body');
-    if (mounted) {
-      setState(() => _note = ok ? 'Copied. Paste it into any email app.' : "Your browser didn't allow copying.");
-    }
+    if (mounted)
+      setState(() => _note = 'Nothing opened? Then this browser has no email app set up. Your text is still here.');
   }
 
   @override
@@ -136,18 +123,6 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
           onPressed: empty ? null : _mailApp,
           icon: const Icon(Icons.mail_outline),
           label: const Text('Send with my email app'),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(onPressed: empty ? null : _gmail, child: const Text('Gmail in browser')),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton(onPressed: empty ? null : _copy, child: const Text('Copy message')),
-            ),
-          ],
         ),
         if (_note != null) ...[const SizedBox(height: 8), Text(_note!, style: helperStyle(context))],
       ],

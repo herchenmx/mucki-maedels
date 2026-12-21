@@ -68,30 +68,13 @@ void main() {
     expect(fake.opened.single, isNot(contains('+'))); // spaces are %20, mail apps show '+' literally
   });
 
-  testWidgets('other ways to send: Gmail in the browser, or copy the message', (tester) async {
-    final fake = await pump(tester);
+  testWidgets('there is only one way to send: the mail app', (tester) async {
+    await pump(tester);
     await tester.tap(find.byKey(feedbackBubbleKey));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Your feedback'), 'Hello');
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Gmail in browser'));
-    await tester.pumpAndSettle();
-    final gmail = Uri.parse(fake.opened.single);
-    expect(gmail.host, 'mail.google.com');
-    expect(gmail.queryParameters['to'], feedbackAddress());
-    expect(gmail.queryParameters['body'], startsWith('Hello'));
-
-    await tester.tap(find.text('Copy message'));
-    await tester.pumpAndSettle();
-    expect(fake.copied, contains('To: ${feedbackAddress()}'));
-    expect(fake.copied, contains('Hello'));
-    expect(find.text('Copied. Paste it into any email app.'), findsOneWidget);
-
-    fake.copyWorks = false;
-    await tester.tap(find.text('Copy message'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining("didn't allow copying"), findsOneWidget);
+    expect(find.text('Send with my email app'), findsOneWidget);
+    expect(find.text('Gmail in browser'), findsNothing);
+    expect(find.text('Copy message'), findsNothing);
   });
 
   test('the address is not written out in the code', () {

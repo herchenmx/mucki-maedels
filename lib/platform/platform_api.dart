@@ -35,11 +35,8 @@ abstract class BackupPlatform {
     required DateTime? lastNotified,
   });
 
-  /// Opens a link (mailto: or https:) in the browser or the phone's own app.
+  /// Opens a link (the mailto: link of the feedback) in the phone's own app.
   Future<void> openUrl(String url);
-
-  /// Copies text to the clipboard. false = the browser refused.
-  Future<bool> copyText(String text);
 
   /// Browser and device, as the browser reports it (for feedback).
   String get deviceInfo;

@@ -36,16 +36,9 @@ class FakePlatform implements BackupPlatform {
     required DateTime? lastNotified,
   }) async {}
   final opened = <String>[];
-  String? copied;
-  bool copyWorks = true;
 
   @override
   Future<void> openUrl(String url) async => opened.add(url);
-  @override
-  Future<bool> copyText(String text) async {
-    if (copyWorks) copied = text;
-    return copyWorks;
-  }
 
   @override
   String get deviceInfo => 'TestBrowser/1.0';

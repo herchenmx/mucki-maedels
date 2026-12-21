@@ -139,19 +139,9 @@ window.muckiBackup = {
     });
   },
 
-  // Opens a mailto: link (the phone's mail app) or a web page.
+  // Opens a mailto: link: the phone or computer picks the mail app.
   open(url) {
     if (url.startsWith('mailto:')) window.location.href = url;
-    else window.open(url, '_blank', 'noopener');
-  },
-
-  async copy(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch (e) {
-      return false;
-    }
   },
 
   device() {
