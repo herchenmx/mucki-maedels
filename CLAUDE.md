@@ -32,10 +32,10 @@ Follow these steps in order, every time:
 6. Optionally have a subagent review the code before pushing.
 
 ## Workflows
-`.github/workflows/build.yml` is **manual only** (`workflow_dispatch`) — never add push/schedule triggers unless the owner asks. The owner starts it from GitHub → Actions → Build → Run workflow (inputs: tag, notes, force). Do not trigger it yourself unless asked; you can't (Actions API is blocked in this sandbox).
-- `version` → version from the latest `v*` git tag: `feat!:`/`BREAKING CHANGE` → major, `feat:` → minor, anything else → patch; explicit tag input overrides. Refuses to build if only `**.md`/`docs/**` changed since the last release (unless `force`).
-- `web` → `flutter build web --base-href /<repo>/`. `deploy` → publishes to GitHub Pages (https://<owner>.github.io/<repo>/). Requires the owner to set Settings → Pages → Source = "GitHub Actions" once. `release` → GitHub Release `vX.Y.Z` with the web build zip.
-- **This repo is PUBLIC**: nothing sensitive may ever land in it. The build workflow publishes a GitHub Release (web build zip) and deploys the PWA to GitHub Pages.
+`.github/workflows/build.yml` is **manual only** (`workflow_dispatch`) — never add push/schedule triggers unless the owner asks. The owner starts it from GitHub → Actions → Build → Run workflow (inputs: tag, force). Do not trigger it yourself unless asked; you can't (Actions API is blocked in this sandbox).
+- `version` → version from the latest `v*` git tag: `feat!:`/`BREAKING CHANGE` → major, `feat:` → minor, anything else → patch; explicit tag input overrides. Refuses to build if only `**.md`/`docs/**` changed since the last tagged version (unless `force`).
+- `web` → `flutter build web --base-href /<repo>/`. `deploy` → publishes to GitHub Pages (https://<owner>.github.io/<repo>/). Requires the owner to set Settings → Pages → Source = "GitHub Actions" once. `tag` → pushes the git tag `vX.Y.Z` after deploying, so the next build counts up from it. There is no GitHub Release and no zip: friends install from the Pages URL.
+- **This repo is PUBLIC**: nothing sensitive may ever land in it. The build workflow deploys the PWA to GitHub Pages and pushes a version tag; it does not create GitHub Releases.
 - Because it is served under `/<repo>/`, use relative asset paths and keep `web/manifest.json` (`start_url`, `scope`) correct.
 - Tests are not repeated in CI — they run locally before every push.
 - The workflow is only generated if missing; once it exists, edit it freely.
@@ -53,3 +53,10 @@ Never commit keystores, `.env`, provisioning profiles or certificates — keep t
 Use conventional commits: `feat:`, `fix:`, `ci:`, `chore:`, `refactor:`, `test:`, `feat!:` for breaking changes.
 
 <!-- END env-baseline -->
+
+## Offline support (this repo only — not managed by the setup script)
+- Flutter's own service worker is a stub that unregisters itself, so offline comes from `web/sw.js`, registered in `web/index.html`. `web/flutter_bootstrap.js` deliberately passes no `serviceWorkerSettings`; do not add them back (two workers would fight over one scope).
+- The Build workflow builds with `--no-web-resources-cdn --web-content-hash` and replaces `__BUILD_ID__` in `sw.js` with the version and commit. Never commit a stamped value, and keep the build step that fails when the stamp is missing.
+- `sw.js` precaches the app shell and only the two normal CanvasKit variants (`canvaskit/` and `canvaskit/chromium/`), cache-first, one cache per build. A new build takes over only after every app window was closed.
+- To test: `flutter build web --no-web-resources-cdn --web-content-hash --base-href /<repo>/`, stamp `sw.js`, serve it under `/<repo>/`, load it once in Chromium, then reload with the network off (Playwright `context.setOffline(true)`).
+- Offline has only been verified in Chromium. iOS Safari is untested (it may evict cached files and data).
