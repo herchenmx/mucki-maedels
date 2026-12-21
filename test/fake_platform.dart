@@ -35,6 +35,24 @@ class FakePlatform implements BackupPlatform {
     required DateTime baseline,
     required DateTime? lastNotified,
   }) async {}
+  bool installed = true;
+  InstallPlatform installKind = InstallPlatform.other;
+  bool canPrompt = false;
+  bool promptAccepted = true;
+  int prompts = 0;
+
+  @override
+  bool get isInstalled => installed;
+  @override
+  InstallPlatform get installPlatform => installKind;
+  @override
+  bool get canPromptInstall => canPrompt;
+  @override
+  Future<bool> promptInstall() async {
+    prompts++;
+    return promptAccepted;
+  }
+
   final opened = <String>[];
 
   @override

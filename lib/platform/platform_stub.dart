@@ -28,5 +28,13 @@ class StubPlatform implements BackupPlatform {
   @override
   String get deviceInfo => 'unknown';
   @override
+  bool get isInstalled => true;
+  @override
+  InstallPlatform get installPlatform => InstallPlatform.other;
+  @override
+  bool get canPromptInstall => false;
+  @override
+  Future<bool> promptInstall() async => false;
+  @override
   void onAppVisible(void Function() callback) {}
 }

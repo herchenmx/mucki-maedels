@@ -11,6 +11,8 @@ enum SaveOutcome {
   unconfirmed,
 }
 
+enum InstallPlatform { ios, android, other }
+
 /// The few browser features the backup needs. A fake replaces it in tests.
 abstract class BackupPlatform {
   Future<SaveOutcome> saveBackup(String filename, String contents);
@@ -40,6 +42,16 @@ abstract class BackupPlatform {
 
   /// Browser and device, as the browser reports it (for feedback).
   String get deviceInfo;
+
+  /// True when the app runs from the home screen, false in a normal browser tab.
+  bool get isInstalled;
+  InstallPlatform get installPlatform;
+
+  /// Chrome can open its own install prompt; Safari cannot.
+  bool get canPromptInstall;
+
+  /// Opens the browser's install prompt. true = the user accepted.
+  Future<bool> promptInstall();
 
   /// Calls [callback] whenever the app returns to the foreground.
   void onAppVisible(void Function() callback);

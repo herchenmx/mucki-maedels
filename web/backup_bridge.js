@@ -147,4 +147,47 @@ window.muckiBackup = {
   device() {
     return navigator.userAgent || 'unknown';
   },
+
+  // True when the app was started from the home screen (installed), false in a normal browser tab.
+  isInstalled() {
+    try {
+      const modes = ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'];
+      return window.navigator.standalone === true || modes.some((m) => window.matchMedia('(display-mode: ' + m + ')').matches);
+    } catch (e) {
+      return false;
+    }
+  },
+
+  // 'ios', 'android' or 'other'.
+  platformKind() {
+    const ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
+    if (/Android/.test(ua)) return 'android';
+    return 'other';
+  },
+
+  // Chrome (Android, desktop) lets a page open its own install prompt. Safari does not.
+  canPromptInstall() {
+    return !!window.__installPrompt;
+  },
+
+  // Resolves to true if the user accepted the browser's install prompt.
+  async promptInstall() {
+    const e = window.__installPrompt;
+    if (!e) return false;
+    try {
+      e.prompt();
+      const choice = await e.userChoice;
+      window.__installPrompt = null;
+      return choice && choice.outcome === 'accepted';
+    } catch (err) {
+      return false;
+    }
+  },
 };
+
+// Chrome fires this early; keep the event so the install button can use it later.
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  window.__installPrompt = e;
+});

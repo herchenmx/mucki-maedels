@@ -18,6 +18,10 @@ extension type _Bridge._(JSObject _) implements JSObject {
   external void onVisible(JSFunction callback);
   external void open(String url);
   external String device();
+  external bool isInstalled();
+  external String platformKind();
+  external bool canPromptInstall();
+  external JSPromise<JSBoolean> promptInstall();
 }
 
 class WebPlatform implements BackupPlatform {
@@ -71,6 +75,22 @@ class WebPlatform implements BackupPlatform {
 
   @override
   String get deviceInfo => _bridge?.device() ?? 'unknown';
+
+  @override
+  bool get isInstalled => _bridge?.isInstalled() ?? true;
+
+  @override
+  InstallPlatform get installPlatform => switch (_bridge?.platformKind()) {
+        'ios' => InstallPlatform.ios,
+        'android' => InstallPlatform.android,
+        _ => InstallPlatform.other,
+      };
+
+  @override
+  bool get canPromptInstall => _bridge?.canPromptInstall() ?? false;
+
+  @override
+  Future<bool> promptInstall() async => (await _bridge?.promptInstall().toDart)?.toDart ?? false;
 
   @override
   void onAppVisible(void Function() callback) => _bridge?.onVisible(callback.toJS);
