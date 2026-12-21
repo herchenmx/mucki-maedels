@@ -550,20 +550,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('0 kg shifted'), findsOneWidget);
 
+    // A normal set asks for the reps: chips from the range plus a field.
     await tester.tap(find.text('Normal set #1 of 3'));
     await tester.pumpAndSettle();
-    // 40 kg x 12 reps (lowest of 12-15), base included.
-    expect(find.text('480 kg shifted'), findsOneWidget);
+    expect(find.text('How many reps did you do?'), findsOneWidget);
+    for (final r in ['12', '13', '14', '15']) {
+      expect(find.widgetWithText(ChoiceChip, r), findsOneWidget);
+    }
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Done')).onPressed, isNull);
+    await tester.tap(find.widgetWithText(ChoiceChip, '12'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('You did 12 reps'), findsOneWidget);
+    expect(find.text('480 kg shifted'), findsOneWidget); // 40 kg x 12, base included
+
+    // More reps than the range: type them.
     await tester.tap(find.text('Normal set #2 of 3'));
     await tester.pumpAndSettle();
-    expect(find.text('960 kg shifted'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '17');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('You did 17 reps'), findsOneWidget);
+    expect(find.text('1160 kg shifted'), findsOneWidget); // + 40 x 17
     expect(find.textContaining('sets done'), findsOneWidget);
 
-    // Unticking takes it off again, and ticks survive a restart.
+    // Dismissing the sheet ticks nothing.
+    await tester.tap(find.text('Normal set #3 of 3'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('1160 kg shifted'), findsOneWidget);
+
+    // Unticking takes it off again (no prompt).
     await tester.tap(find.text('Normal set #2 of 3'));
     await tester.pumpAndSettle();
     expect(find.text('480 kg shifted'), findsOneWidget);
-    expect(find.byIcon(Icons.check).evaluate().length, greaterThan(4)); // checklist + two ticked steps
+    expect(find.text('You did 17 reps'), findsNothing);
 
     await tester.tap(find.text('Reset ticks'));
     await tester.pumpAndSettle();

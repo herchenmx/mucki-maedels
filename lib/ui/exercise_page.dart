@@ -18,6 +18,7 @@ import 'centered_body.dart';
 import 'exercise_form_page.dart';
 import 'level_guess_sheet.dart';
 import 'max_sheet.dart';
+import 'reps_sheet.dart';
 import 'round_back_button.dart';
 import 'section_card.dart';
 import 'workout_card.dart';
@@ -57,6 +58,13 @@ class ExercisePage extends StatelessWidget {
   Future<void> _editBase(BuildContext context, Exercise ex, ExerciseSettings s, double? base) async {
     final updated = await showBaseSheet(context, current: base, options: ex.quickBaseOptions);
     if (updated != null) await store.saveSettings(ex.id, s.withBase(updated));
+  }
+
+  /// Ticking a normal set asks how many reps were done; unticking just clears it.
+  Future<void> _toggleStep(BuildContext context, String exId, int sig, WorkoutStep step, bool isDone) async {
+    if (isDone || !step.asksReps) return store.toggleStep(exId, sig, step.id);
+    final reps = await showRepsSheet(context, repMin: step.reps, repMax: step.repMax ?? step.reps);
+    if (reps != null) await store.toggleStep(exId, sig, step.id, reps: reps);
   }
 
   Future<void> _editBodyweight(BuildContext context) async {
@@ -153,7 +161,7 @@ class ExercisePage extends StatelessWidget {
               );
         final sig = workoutSignature(steps);
         final done = store.doneSteps(ex.id, sig);
-        final doneSets = steps.where((x) => x.isSet && done.contains(x.id)).toList();
+        final doneSets = steps.where((x) => x.isSet && done.containsKey(x.id)).toList();
 
         return Scaffold(
           appBar: AppBar(
@@ -222,7 +230,7 @@ class ExercisePage extends StatelessWidget {
                         : ex.muscle.skipsWarmup
                         ? 'No warmups for ${ex.muscle.label.toLowerCase()}.'
                         : 'Light enough to go straight into your normal sets.',
-                    onToggle: (id) => store.toggleStep(ex.id, sig, id),
+                    onToggle: (step) => _toggleStep(context, ex.id, sig, step, done.containsKey(step.id)),
                     onReset: () => store.resetWorkout(ex.id),
                   ),
                 ],
@@ -234,7 +242,7 @@ class ExercisePage extends StatelessWidget {
                   baseKg: base,
                   bodyweightKg: store.bodyweightKg,
                   onEditBodyweight: () => _editBodyweight(context),
-                  shiftedKg: steps.isEmpty ? null : doneSets.fold<double>(0, (a, x) => a + x.volumeKg),
+                  shiftedKg: steps.isEmpty ? null : doneSets.fold<double>(0, (a, x) => a + x.volumeKg(done[x.id]!)),
                   setsDone: doneSets.length,
                   setsTotal: steps.where((x) => x.isSet).length,
                   bothDumbbells: ex.equipment == Equipment.dumbbell,
@@ -536,7 +544,7 @@ class _StrengthCard extends StatelessWidget {
             setsDone == 0
                 ? 'Tick off your sets in the workout above to count the weight you move.'
                 : '$setsDone of $setsTotal sets done. Everything you lift counts, equipment base weight '
-                      '${bothDumbbells ? 'and both dumbbells ' : ''}included; normal sets count their lowest rep number.',
+                      '${bothDumbbells ? 'and both dumbbells ' : ''}included; normal sets count the reps you entered.',
             style: helperStyle(context),
           ),
           const SizedBox(height: 16),

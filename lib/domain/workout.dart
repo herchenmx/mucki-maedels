@@ -13,7 +13,9 @@ class WorkoutStep {
     required this.kind,
     required this.title,
     required this.detail,
-    this.volumeKg = 0,
+    this.loadKg = 0,
+    this.reps = 0,
+    this.repMax,
   });
 
   final String id;
@@ -21,9 +23,21 @@ class WorkoutStep {
   final String title;
   final String detail;
 
-  /// Weight moved by this step once it is done (total incl. base, reps counted,
-  /// both dumbbells). Zero for prep and rest.
-  final double volumeKg;
+  /// Total weight on the equipment for a set, base included and both dumbbells
+  /// counted. Zero for prep and rest.
+  final double loadKg;
+
+  /// Warmups: the reps to do. Normal sets: the lowest rep of the range.
+  final int reps;
+
+  /// Top of the rep range for normal sets (null for everything else).
+  final int? repMax;
+
+  /// Weight moved when this set is done with [doneReps] reps (0 = as planned).
+  double volumeKg([int doneReps = 0]) => loadKg * (doneReps > 0 ? doneReps : reps);
+
+  /// Normal sets ask how many reps were done when ticked.
+  bool get asksReps => kind == StepKind.normal;
 
   bool get isSet => kind == StepKind.warmup || kind == StepKind.normal;
 }
@@ -103,8 +117,17 @@ List<WorkoutStep> buildWorkout({
   }
 
   final steps = <WorkoutStep>[];
-  void add(StepKind kind, String title, String detail, [double volume = 0]) =>
-      steps.add(WorkoutStep(id: 's${steps.length}', kind: kind, title: title, detail: detail, volumeKg: volume));
+  void add(StepKind kind, String title, String detail, {double load = 0, int reps = 0, int? repMax}) => steps.add(
+    WorkoutStep(
+      id: 's${steps.length}',
+      kind: kind,
+      title: title,
+      detail: detail,
+      loadKg: load,
+      reps: reps,
+      repMax: repMax,
+    ),
+  );
 
   for (var i = 0; i < sets.length; i++) {
     final set = sets[i];
@@ -127,7 +150,9 @@ List<WorkoutStep> buildWorkout({
       set.kind,
       set.kind == StepKind.warmup ? 'Warmup set #${set.number}' : 'Normal set #${set.number} of ${set.of}',
       describeSet(set.kg, set.repsText),
-      set.kg * set.reps * copies,
+      load: set.kg * copies,
+      reps: set.reps,
+      repMax: set.kind == StepKind.normal ? mode.repMax : null,
     );
   }
   return steps;

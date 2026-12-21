@@ -33,7 +33,7 @@ class AppStore extends ChangeNotifier {
   List<double> _plates = [];
 
   /// Per exercise: the fingerprint of the workout and the ticked step ids.
-  final Map<String, ({int sig, Set<String> done})> _done = {};
+  final Map<String, ({int sig, Map<String, int> done})> _done = {};
 
   List<Exercise> get customExercises => List.unmodifiable(_custom);
   List<Exercise> get allExercises => [...builtInExercises, ..._custom];
@@ -77,8 +77,14 @@ class AppStore extends ChangeNotifier {
       final d = jsonDecode(_prefs.getString(_doneKey) ?? '{}');
       if (d is Map) {
         d.forEach((k, v) {
-          if (v is Map && v['sig'] is int && v['done'] is List) {
-            _done['$k'] = (sig: v['sig'] as int, done: {for (final x in v['done'] as List) '$x'});
+          if (v is Map && v['sig'] is int && (v['done'] is List || v['done'] is Map)) {
+            final raw = v['done'];
+            _done['$k'] = (
+              sig: v['sig'] as int,
+              done: raw is Map
+                  ? {for (final e in raw.entries) '${e.key}': e.value is int ? e.value as int : 0}
+                  : {for (final x in raw as List) '$x': 0},
+            );
           }
         });
       }
@@ -123,14 +129,16 @@ class AppStore extends ChangeNotifier {
 
   /// Ticked workout steps for [exerciseId]. Ticks made for a different workout
   /// (other max, mode, plates...) do not count.
-  Set<String> doneSteps(String exerciseId, int sig) {
+  /// Ticked step id -> reps the user did (0 when the step has no reps to ask for).
+  Map<String, int> doneSteps(String exerciseId, int sig) {
     final d = _done[exerciseId];
-    return d != null && d.sig == sig ? Set.of(d.done) : <String>{};
+    return d != null && d.sig == sig ? Map.of(d.done) : <String, int>{};
   }
 
-  Future<void> toggleStep(String exerciseId, int sig, String stepId) async {
+  /// Ticks a step, or unticks it when it is already ticked. [reps] is what the user did.
+  Future<void> toggleStep(String exerciseId, int sig, String stepId, {int reps = 0}) async {
     final done = doneSteps(exerciseId, sig);
-    if (!done.remove(stepId)) done.add(stepId);
+    if (done.remove(stepId) == null) done[stepId] = reps;
     _done[exerciseId] = (sig: sig, done: done);
     notifyListeners();
     await _persistDone();
@@ -145,7 +153,7 @@ class AppStore extends ChangeNotifier {
   Future<void> _persistDone() => _prefs.setString(
     _doneKey,
     jsonEncode({
-      for (final e in _done.entries) e.key: {'sig': e.value.sig, 'done': e.value.done.toList()},
+      for (final e in _done.entries) e.key: {'sig': e.value.sig, 'done': e.value.done},
     }),
   );
 

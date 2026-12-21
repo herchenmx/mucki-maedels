@@ -46,7 +46,23 @@ void main() {
       mode: mode,
       plateSet: PlateSet([10]),
     );
-    expect(steps.where((s) => s.isSet).map((s) => s.volumeKg), [480, 480, 480]);
+    final sets = steps.where((s) => s.isSet).toList();
+    expect(sets.map((s) => s.volumeKg()), [480, 480, 480]); // as planned: lowest rep
+    expect(sets.first.volumeKg(14), 560); // reps the user entered
+    expect(sets.first.repMax, 15);
+  });
+
+  test('only normal sets ask for reps', () {
+    final steps = buildWorkout(
+      equipment: Equipment.barbell,
+      baseKg: 20,
+      workingKg: 60,
+      warmups: const [WarmupSet(weightKg: 40, reps: 10)],
+      mode: mode,
+      plateSet: PlateSet([10, 20]),
+    );
+    expect(steps.where((s) => s.asksReps).map((s) => s.kind).toSet(), {StepKind.normal});
+    expect(steps.where((s) => s.kind == StepKind.warmup).single.asksReps, isFalse);
   });
 
   test('dumbbells count both and machines have no plate maths', () {
@@ -58,7 +74,7 @@ void main() {
       mode: mode,
     );
     expect(db.first.detail, 'Pick up dumbbells of 10 kg each');
-    expect(db.firstWhere((s) => s.isSet).volumeKg, 10 * 12 * 2);
+    expect(db.firstWhere((s) => s.isSet).volumeKg(), 10 * 12 * 2);
   });
 
   test('signature changes with the plan', () {

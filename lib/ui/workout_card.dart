@@ -16,11 +16,13 @@ class WorkoutCard extends StatelessWidget {
   });
 
   final List<WorkoutStep> steps;
-  final Set<String> done;
+
+  /// Ticked step id -> reps entered (0 = none asked).
+  final Map<String, int> done;
 
   /// Shown when there are no warmups ("Light enough to go straight into...").
   final String? note;
-  final ValueChanged<String> onToggle;
+  final ValueChanged<WorkoutStep> onToggle;
   final VoidCallback onReset;
 
   @override
@@ -38,10 +40,11 @@ class WorkoutCard extends StatelessWidget {
         for (var i = 0; i < steps.length; i++)
           _TimelineRow(
             step: steps[i],
-            done: done.contains(steps[i].id),
+            done: done.containsKey(steps[i].id),
+            doneReps: done[steps[i].id] ?? 0,
             isFirst: i == 0,
             isLast: i == steps.length - 1,
-            onTap: () => onToggle(steps[i].id),
+            onTap: () => onToggle(steps[i]),
           ),
       ],
     );
@@ -52,6 +55,7 @@ class _TimelineRow extends StatelessWidget {
   const _TimelineRow({
     required this.step,
     required this.done,
+    required this.doneReps,
     required this.isFirst,
     required this.isLast,
     required this.onTap,
@@ -59,6 +63,7 @@ class _TimelineRow extends StatelessWidget {
 
   final WorkoutStep step;
   final bool done;
+  final int doneReps;
   final bool isFirst;
   final bool isLast;
   final VoidCallback onTap;
@@ -129,6 +134,7 @@ class _TimelineRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(step.detail, style: big ? null : helperStyle(context)),
+                      if (done && doneReps > 0) Text('You did $doneReps reps', style: emphasisStyle(context)),
                     ],
                   ),
                 ),
