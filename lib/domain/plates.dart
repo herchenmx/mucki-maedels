@@ -15,8 +15,8 @@ double _kg(int units) => units / _unitsPerKg;
 /// and there are as many of each size as needed.
 class PlateSet {
   PlateSet(Iterable<double> sizes)
-      : sizesKg = (sizes.toSet().toList()..sort()),
-        _coins = (sizes.map(_units).toSet().toList()..sort((a, b) => b.compareTo(a))) {
+    : sizesKg = (sizes.toSet().toList()..sort()),
+      _coins = (sizes.map(_units).toSet().toList()..sort((a, b) => b.compareTo(a))) {
     _count = List.filled(_maxUnits + 1, _unreachable);
     _coin = List.filled(_maxUnits + 1, 0);
     _count[0] = 0;
@@ -110,7 +110,9 @@ class PlateSet {
       }
       return 0;
     });
-    return [for (final w in found.take(limit)) [for (final c in w) _kg(c)]];
+    return [
+      for (final w in found.take(limit)) [for (final c in w) _kg(c)],
+    ];
   }
 }
 
@@ -121,20 +123,33 @@ String formatPlates(List<double> plates) {
     counts[p] = (counts[p] ?? 0) + 1;
   }
   final sizes = counts.keys.toList()..sort((a, b) => b.compareTo(a));
-  return sizes
-      .map((s) => counts[s]! > 1 ? '${counts[s]}× ${formatKg(s)} kg' : '${formatKg(s)} kg')
-      .join(' + ');
+  return sizes.map((s) => counts[s]! > 1 ? '${counts[s]}× ${formatKg(s)} kg' : '${formatKg(s)} kg').join(' + ');
+}
+
+/// "1× 10 kg", "1× 10 kg + 2× 5 kg": every size is counted, even a single plate.
+String formatPlatesCounted(List<double> plates) {
+  final counts = <double, int>{};
+  for (final p in plates) {
+    counts[p] = (counts[p] ?? 0) + 1;
+  }
+  final sizes = counts.keys.toList()..sort((a, b) => b.compareTo(a));
+  return sizes.map((s) => '${counts[s]}× ${formatKg(s)} kg').join(' + ');
+}
+
+/// The ways to build [perSideKg] from the plates, fewest plates first:
+/// "1× 10 kg or 2× 5 kg". Null when nothing is needed or it cannot be made.
+String? plateOptions(PlateSet plates, double perSideKg, {int limit = 3}) {
+  final ways = plates.waysToMake(perSideKg, limit: limit);
+  if (ways.isEmpty) return null;
+  return ways.map(formatPlatesCounted).join(' or ');
 }
 
 /// What to do on each side of the bar to go from one load to the next.
 class PlateChange {
-  const PlateChange(this.headline, [this.alternatives = const []]);
+  const PlateChange(this.headline);
 
-  /// "Add 5 kg per side".
+  /// "Add 5 kg per side (1× 5 kg or 2× 2.5 kg)".
   final String headline;
-
-  /// Other ways to do the same, e.g. "2× 2.5 kg".
-  final List<String> alternatives;
 }
 
 PlateChange describePlateChange({
@@ -148,17 +163,10 @@ PlateChange describePlateChange({
   if (to == from) return const PlateChange('No change');
 
   final diff = (to - from).abs();
-  final adding = to > from;
-  final verb = adding ? 'Add' : 'Remove';
+  final verb = to > from ? 'Add' : 'Remove';
 
   if (plates.canMake(diff)) {
-    final ways = plates.waysToMake(diff, limit: 3);
-    final main = ways.first;
-    final amount = main.length > 1 ? ' (${formatKg(diff)} kg)' : '';
-    return PlateChange(
-      '$verb ${formatPlates(main)} per side$amount',
-      [for (final w in ways.skip(1).take(2)) 'or ${formatPlates(w)}'],
-    );
+    return PlateChange('$verb ${formatKg(diff)} kg per side (${plateOptions(plates, diff)})');
   }
 
   // The difference itself cannot be built from the plates (e.g. 10 -> 15 with
@@ -169,5 +177,5 @@ PlateChange describePlateChange({
   for (final p in onBar) {
     if (!target.remove(p)) removed.add(p);
   }
-  return PlateChange('Swap: remove ${formatPlates(removed)}, add ${formatPlates(target)} per side');
+  return PlateChange('Swap: remove ${formatPlatesCounted(removed)}, add ${formatPlatesCounted(target)} per side');
 }

@@ -6,8 +6,15 @@ import 'package:mucki_maedels/domain/training_mode.dart';
 import 'package:mucki_maedels/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<AppStore> pumpApp(WidgetTester tester, [Map<String, Object> initial = const {}]) async {
-  SharedPreferences.setMockInitialValues(initial);
+const allPlates = ['0.25', '0.5', '1.0', '2.5', '5.0', '10.0', '15.0', '20.0', '25.0'];
+
+/// Plates are never assumed, so tests start with every size unless they say otherwise.
+Future<AppStore> pumpApp(
+  WidgetTester tester, [
+  Map<String, Object> initial = const {},
+  bool plates = true,
+]) async {
+  SharedPreferences.setMockInitialValues({if (plates) 'plates_available_v1': allPlates, ...initial});
   final store = await AppStore.load();
   tester.view.physicalSize = const Size(800, 3600); // tall: the whole page is built
   tester.view.devicePixelRatio = 1;
@@ -74,26 +81,30 @@ void main() {
     // Default mode is Bodybuilding: 70% of 100 = 70 kg on a 20 kg base.
     expect(find.text('Bodybuilding'), findsWidgets);
     expect(find.text('70 kg'), findsOneWidget);
-    expect(find.text('20 kg base + 25 kg per side (25 kg)'), findsNWidgets(2)); // working card + last loading row
-    expect(find.text('8–12 reps · 1:30 min rest'), findsOneWidget);
-    // Large muscle, 70 kg -> 3 warmups, then the working sets.
-    expect(find.text('Warmup sets'), findsOneWidget);
-    expect(find.text('40 kg × 10 reps'), findsOneWidget);
-    expect(find.text('50 kg × 6 reps'), findsOneWidget);
-    expect(find.text('60 kg × 3 reps'), findsOneWidget);
-    expect(find.text('Working sets · 70 kg × 8–12 reps'), findsOneWidget);
-    // Numbered circles, one per warmup set.
-    for (final n in ['1', '2', '3']) {
-      expect(find.widgetWithText(CircleAvatar, n), findsOneWidget);
+    expect(find.textContaining('20 kg base + 25 kg per side (1× 25 kg or '), findsOneWidget);
+    expect(find.text('3 sets · 8–12 reps · 1:30 min rest'), findsOneWidget);
+
+    // The workout: prep, 3 warmups (large muscle, 70 kg), 3 normal sets, with rests.
+    expect(find.text('Your workout'), findsOneWidget);
+    expect(find.textContaining("here's your workout"), findsOneWidget);
+    expect(find.text('Prep your equipment for warmup set #1'), findsOneWidget);
+    expect(find.textContaining('Add 10 kg per side (1× 10 kg or 2× 5 kg'), findsOneWidget);
+    expect(find.text('Warmup set #1'), findsOneWidget);
+    expect(find.text('40 kg (= 10 kg × 2 + 20 kg base) × 10 reps'), findsOneWidget);
+    expect(find.text('50 kg (= 15 kg × 2 + 20 kg base) × 6 reps'), findsOneWidget);
+    expect(find.text('60 kg (= 20 kg × 2 + 20 kg base) × 3 reps'), findsOneWidget);
+    expect(find.text('Rest & prep your equipment for warmup set #2'), findsOneWidget);
+    expect(find.text('Rest & prep your equipment for normal set #1'), findsOneWidget);
+    expect(find.textContaining('Rest 1 min. Keep what you have on the bar and add 5 kg per side (1× 5 kg or 2× 2.5 kg'),
+        findsNWidgets(3));
+    for (final n in [1, 2, 3]) {
+      expect(find.text('Normal set #$n of 3'), findsOneWidget);
+      expect(find.text('70 kg (= 25 kg × 2 + 20 kg base) × 8–12 reps'), findsNWidgets(3));
     }
-    // Nothing to change on the first set (empty bar); every later row says what
-    // it is measured from.
-    expect(find.text('Add 10 kg per side'), findsNothing);
-    expect(find.text('From set 1 (10 kg per side):'), findsOneWidget);
-    expect(find.text('From set 2 (15 kg per side):'), findsOneWidget);
-    expect(find.text('From set 3 (20 kg per side):'), findsOneWidget);
-    expect(find.text('Add 5 kg per side'), findsNWidgets(3));
-    expect(find.text('or 2× 2.5 kg'), findsWidgets);
+    // Same weight again: just rest.
+    expect(find.text('Rest before normal set #2'), findsOneWidget);
+    expect(find.text('Rest before normal set #3'), findsOneWidget);
+    expect(find.text('Rest 1:30 min'), findsNWidgets(2));
   });
 
   testWidgets('heavy-set route estimates the 1RM with Epley', (tester) async {
@@ -138,7 +149,7 @@ void main() {
     expect(store.modeIndex, 0);
     // 90% of 100 = 90 -> plates 70 -> 90 kg.
     expect(find.text('90 kg'), findsOneWidget);
-    expect(find.text('3–5 reps · 3 min rest'), findsOneWidget);
+    expect(find.text('4 sets · 3–5 reps · 3 min rest'), findsOneWidget);
   });
 
   testWidgets('switching the bar from 20 to 15 kg changes the load', (tester) async {
@@ -153,7 +164,7 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     // 70% of 100 = 70 -> plates 55 -> 70 kg total on a 15 kg bar (27.5 per side).
-    expect(find.text('15 kg base + 27.5 kg per side (25 kg + 2.5 kg)'), findsNWidgets(2)); // working card + last loading row
+    expect(find.textContaining('15 kg base + 27.5 kg per side (1× 25 kg + 1× 2.5 kg'), findsOneWidget);
   });
 
   testWidgets('dumbbell exercise has no base card and is per dumbbell', (tester) async {
@@ -234,12 +245,12 @@ void main() {
     });
     await openExercise(tester, 'squat', 'Olympic barbell');
     expect(find.text('Your available plates'), findsOneWidget);
-    expect(find.text('20 kg base + 25 kg per side (25 kg)'), findsNWidgets(2)); // working card + last loading row
+    expect(find.textContaining('20 kg base + 25 kg per side (1× 25 kg'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilterChip, '25 kg'));
     await tester.pumpAndSettle();
     expect(store.plates.contains(25), isFalse);
-    expect(find.text('20 kg base + 25 kg per side (20 kg + 5 kg)'), findsNWidgets(2)); // working card + last loading row
+    expect(find.textContaining('20 kg base + 25 kg per side (1× 20 kg + 1× 5 kg'), findsOneWidget);
   });
 
   testWidgets('no plates card for dumbbells or selectorised machines', (tester) async {
@@ -255,7 +266,7 @@ void main() {
     await openExercise(tester, 'sled', 'Leg press (Sled)');
     expect(find.text('Your available plates'), findsOneWidget);
     // 70% of 200 = 140 on a 30 kg sled -> 55 kg a side = 2x 25 + 5.
-    expect(find.text('30 kg base + 55 kg per side (2× 25 kg + 5 kg)'), findsNWidgets(2)); // working card + last loading row
+    expect(find.textContaining('30 kg base + 55 kg per side (2× 25 kg + 1× 5 kg'), findsOneWidget);
   });
 
   testWidgets('list hierarchy: group header > exercise names > variants', (tester) async {
@@ -285,7 +296,7 @@ void main() {
     });
     await openExercise(tester, 'squat', 'Olympic barbell');
 
-    final headers = ['Your max', 'Your strength level', 'Your equipment base weight', 'Your available plates', 'Your training mode', 'Warmup sets'];
+    final headers = ['Your max', 'Your strength level', 'Your equipment base weight', 'Your available plates', 'Your training mode', 'Your workout'];
     final sizes = [for (final h in headers) sizeOf(tester, find.text(h))];
     // Same style for all headers.
     expect(sizes.toSet().length, 1, reason: '$sizes');
@@ -294,7 +305,7 @@ void main() {
     expect(header, greaterThan(sizeOf(tester, find.text('100 kg'))));
     expect(header, greaterThan(sizeOf(tester, find.text('20 kg'))));
     expect(header, greaterThan(sizeOf(tester, find.text('Bodybuilding').first)));
-    expect(header, greaterThan(sizeOf(tester, find.text('Add 5 kg per side').first)));
+    expect(header, greaterThan(sizeOf(tester, find.text('Normal set #1 of 3').first)));
   });
 
   testWidgets('exercise page order: max, mode, base, plates, the rest, strength level last', (tester) async {
@@ -310,7 +321,7 @@ void main() {
       'Your equipment base weight',
       'Your available plates',
       'Working weight',
-      'Warmup sets',
+      'Your workout',
       'Your strength level',
     ];
     final tops = [for (final t in order) tester.getTopLeft(find.text(t)).dy];
@@ -335,7 +346,7 @@ void main() {
     expect(find.text('Required: not set yet'), findsOneWidget);
     expect(find.text("Can't calculate yet"), findsOneWidget);
     expect(find.text('Working weight'), findsNothing);
-    expect(find.text('Warmup sets'), findsNothing);
+    expect(find.text('Your workout'), findsNothing);
     expect(find.text('Set your equipment base weight first.'), findsOneWidget); // strength card too
 
     await tester.tap(find.text('Set base weight').first);
@@ -351,7 +362,7 @@ void main() {
     expect(find.text('Required: not set yet'), findsNothing);
     expect(find.text("Can't calculate yet"), findsNothing);
     expect(find.text('Working weight'), findsOneWidget);
-    expect(find.text('Warmup sets'), findsOneWidget);
+    expect(find.text('Your workout'), findsOneWidget);
   });
 
   testWidgets('zero is a valid base weight (nothing on the equipment)', (tester) async {
@@ -399,19 +410,18 @@ void main() {
   testWidgets('checklist ticks turn to the accent colour as inputs are completed', (tester) async {
     Iterable<Color?> tickColors() => tester.widgetList<Icon>(find.byIcon(Icons.check)).map((i) => i.color);
 
-    await pumpApp(tester);
+    await pumpApp(tester, const {}, false);
     await openExercise(tester, 'squat', 'Olympic barbell');
     final scheme = Theme.of(tester.element(find.byType(Scaffold).last)).colorScheme;
     expect(tickColors().length, 4); // max, mode, base, plates
     expect(tickColors().every((c) => c == scheme.onSurface), isTrue);
 
     // Plates and mode are ticked once the user has chosen them.
-    await tester.tap(find.text('These are my plates'));
+    await tester.tap(find.widgetWithText(FilterChip, '10 kg'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Keep Bodybuilding'));
     await tester.pumpAndSettle();
     expect(tickColors().where((c) => c == scheme.primary).length, 2);
-    expect(find.text('These are my plates'), findsNothing);
     expect(find.text('Keep Bodybuilding'), findsNothing);
 
     // Max and base.
@@ -470,5 +480,95 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.settingsFor('b-squat-olympic-barbell').levelGuess, isNull);
     expect(store.settingsFor('b-squat-olympic-barbell').oneRmKg, 60);
+  });
+
+  testWidgets('no plates are assumed: required until one size is ticked, and it blocks the maths', (tester) async {
+    final store = await pumpApp(
+      tester,
+      {'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":100,"baseKg":20}}'},
+      false,
+    );
+    await openExercise(tester, 'squat', 'Olympic barbell');
+    expect(store.plates, isEmpty);
+    expect(tester.widgetList<FilterChip>(find.byType(FilterChip)).any((c) => c.selected), isFalse);
+    expect(find.text('Required: none selected yet'), findsOneWidget);
+    expect(find.text("Can't calculate yet"), findsOneWidget);
+    expect(find.text('Working weight'), findsNothing);
+    expect(find.text('Your workout'), findsNothing);
+
+    await tester.tap(find.widgetWithText(FilterChip, '10 kg'));
+    await tester.tap(find.widgetWithText(FilterChip, '15 kg'));
+    await tester.pumpAndSettle();
+    expect(find.text('Required: none selected yet'), findsNothing);
+    expect(find.text("Can't calculate yet"), findsNothing);
+    expect(find.text('Working weight'), findsOneWidget);
+
+    // Unticking the last size is allowed and brings the warning back.
+    await tester.tap(find.widgetWithText(FilterChip, '10 kg'));
+    await tester.tap(find.widgetWithText(FilterChip, '15 kg'));
+    await tester.pumpAndSettle();
+    expect(find.text('Required: none selected yet'), findsOneWidget);
+  });
+
+  testWidgets('scenario: 71.5 kg max, strength endurance, 20 kg base, 10 + 15 kg plates', (tester) async {
+    await pumpApp(
+      tester,
+      {
+        'training_mode_v1': 3,
+        'plates_available_v1': ['10.0', '15.0'],
+        'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":71.5,"baseKg":20}}',
+      },
+      false,
+    );
+    await openExercise(tester, 'squat', 'Olympic barbell');
+    // 55% of 71.5 = 39.3 -> 40 kg: 10 kg a side, with the plates counted.
+    expect(find.text('40 kg'), findsOneWidget);
+    expect(find.text('20 kg base + 10 kg per side (1× 10 kg)'), findsOneWidget);
+    expect(find.text('3 sets · 12–15 reps · 1 min rest'), findsOneWidget);
+    expect(find.text('Normal set #3 of 3'), findsOneWidget);
+    // Only 10 and 15 kg plates: both warmups would be the empty bar, so there is one.
+    expect(find.text('Warmup set #1'), findsOneWidget);
+    expect(find.text('Warmup set #2'), findsNothing);
+    expect(find.text('Nothing to add: just the empty equipment'), findsOneWidget);
+    expect(find.text('20 kg (= just the base) × 10 reps'), findsOneWidget);
+    expect(find.text('Rest & prep your equipment for normal set #1'), findsOneWidget);
+    expect(find.text('Rest 1 min. Keep what you have on the bar and add 10 kg per side (1× 10 kg)'), findsOneWidget);
+    expect(find.text('40 kg (= 10 kg × 2 + 20 kg base) × 12–15 reps'), findsNWidgets(3));
+  });
+
+  testWidgets('workout: tick steps, the shifted weight adds up, reset clears it', (tester) async {
+    final store = await pumpApp(tester, {
+      'training_mode_v1': 3,
+      'plates_available_v1': ['10.0', '15.0'],
+      'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":71.5,"baseKg":20}}',
+    }, false);
+    await openExercise(tester, 'squat', 'Olympic barbell');
+    expect(find.text('0 kg shifted'), findsOneWidget);
+
+    // Prep and rest steps can be ticked too, but only sets count towards the weight.
+    await tester.tap(find.text('Prep your equipment for warmup set #1'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 kg shifted'), findsOneWidget);
+
+    await tester.tap(find.text('Normal set #1 of 3'));
+    await tester.pumpAndSettle();
+    // 40 kg x 12 reps (lowest of 12-15), base included.
+    expect(find.text('480 kg shifted'), findsOneWidget);
+    await tester.tap(find.text('Normal set #2 of 3'));
+    await tester.pumpAndSettle();
+    expect(find.text('960 kg shifted'), findsOneWidget);
+    expect(find.textContaining('sets done'), findsOneWidget);
+
+    // Unticking takes it off again, and ticks survive a restart.
+    await tester.tap(find.text('Normal set #2 of 3'));
+    await tester.pumpAndSettle();
+    expect(find.text('480 kg shifted'), findsOneWidget);
+    expect(find.byIcon(Icons.check).evaluate().length, greaterThan(4)); // checklist + two ticked steps
+
+    await tester.tap(find.text('Reset ticks'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 kg shifted'), findsOneWidget);
+    expect(find.text('Reset ticks'), findsNothing);
+    expect(store.doneSteps('b-squat-olympic-barbell', 0), isEmpty);
   });
 }

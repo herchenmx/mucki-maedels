@@ -77,11 +77,17 @@ List<WarmupSet> suggestWarmups({
     return base + plateSet.snapDown((totalKg - base) / 2) * 2;
   }
 
-  return [
+  final ladder = [
     for (final (pct, reps) in protocol)
       WarmupSet(
         weightKg: loadable(math.max(floorKg, base + floorToStep(plates * pct, step))),
         reps: reps,
       ),
+  ];
+  // Limited plates can squash neighbouring steps onto the same load (e.g. two
+  // sets on the empty bar): repeating a load adds nothing, so keep the first.
+  return [
+    for (var i = 0; i < ladder.length; i++)
+      if (i == 0 || ladder[i].weightKg != ladder[i - 1].weightKg) ladder[i],
   ];
 }

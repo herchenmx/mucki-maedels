@@ -69,16 +69,15 @@ void main() {
   group('describePlateChange', () {
     test("owner's example: on 17.5, need 22.5 -> add 5 (or 2x 2.5)", () {
       final c = describePlateChange(fromPerSideKg: 17.5, toPerSideKg: 22.5, plates: all);
-      expect(c.headline, 'Add 5 kg per side');
-      expect(c.alternatives, contains('or 2× 2.5 kg'));
+      expect(c.headline, startsWith('Add 5 kg per side (1× 5 kg or 2× 2.5 kg'));
     });
     test('from the empty bar', () {
       final c = describePlateChange(fromPerSideKg: 0, toPerSideKg: 12.5, plates: all);
-      expect(c.headline, 'Add 10 kg + 2.5 kg per side (12.5 kg)');
+      expect(c.headline, startsWith('Add 12.5 kg per side (1× 10 kg + 1× 2.5 kg'));
     });
     test('going down removes', () {
       final c = describePlateChange(fromPerSideKg: 20, toPerSideKg: 15, plates: all);
-      expect(c.headline, 'Remove 5 kg per side');
+      expect(c.headline, startsWith('Remove 5 kg per side (1× 5 kg'));
     });
     test('same load', () {
       expect(describePlateChange(fromPerSideKg: 10, toPerSideKg: 10, plates: all).headline, 'No change');
@@ -87,11 +86,11 @@ void main() {
     });
     test('a difference the plates cannot make becomes a swap', () {
       final c = describePlateChange(fromPerSideKg: 10, toPerSideKg: 15, plates: PlateSet([10, 15]));
-      expect(c.headline, 'Swap: remove 10 kg, add 15 kg per side');
+      expect(c.headline, 'Swap: remove 1× 10 kg, add 1× 15 kg per side');
     });
     test('respects the plates you have', () {
       final c = describePlateChange(fromPerSideKg: 10, toPerSideKg: 15, plates: PlateSet([2.5, 10]));
-      expect(c.headline, 'Add 2× 2.5 kg per side (5 kg)');
+      expect(c.headline, 'Add 5 kg per side (2× 2.5 kg)');
     });
   });
 }

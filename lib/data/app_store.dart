@@ -22,27 +22,32 @@ class AppStore extends ChangeNotifier {
   static const _modeKey = 'training_mode_v1';
   static const _bodyweightKey = 'bodyweight_kg_v1';
   static const _platesKey = 'plates_available_v1';
+  static const _doneKey = 'workout_done_v1';
 
   final SharedPreferences _prefs;
   List<Exercise> _custom = [];
   final Map<String, ExerciseSettings> _settings = {};
   int _modeIndex = 2;
   bool _modeChosen = false;
-  bool _platesChosen = false;
   double? _bodyweightKg;
-  List<double> _plates = List.of(plateSizesKg);
+  List<double> _plates = [];
+
+  /// Per exercise: the fingerprint of the workout and the ticked step ids.
+  final Map<String, ({int sig, Set<String> done})> _done = {};
 
   List<Exercise> get customExercises => List.unmodifiable(_custom);
   List<Exercise> get allExercises => [...builtInExercises, ..._custom];
   int get modeIndex => _modeIndex;
 
-  /// True once the user picked a mode or plates themselves (both have a default
-  /// that is shown before that). Used to tick off the checklist on exercise pages.
+  /// True once the user picked a mode themselves (there is a default that is
+  /// shown before that). Used to tick off the checklist on exercise pages.
   bool get modeChosen => _modeChosen;
-  bool get platesChosen => _platesChosen;
+
+  /// No plates are assumed: until the user ticks at least one size, plate maths is blocked.
+  bool get platesChosen => _plates.isNotEmpty;
   double? get bodyweightKg => _bodyweightKg;
 
-  /// Plate sizes the lifter has (shared by all plate-loaded exercises).
+  /// Plate sizes the lifter has (shared by all plate-loaded exercises). Empty until chosen.
   List<double> get plates => List.unmodifiable(_plates);
   PlateSet get plateSet => PlateSet(_plates);
   TrainingMode get mode => trainingModes[_modeIndex];
@@ -63,11 +68,22 @@ class AppStore extends ChangeNotifier {
       }
     }
     final rawPlates = _prefs.getStringList(_platesKey);
-    _platesChosen = rawPlates != null;
     _modeChosen = _prefs.containsKey(_modeKey);
     if (rawPlates != null) {
       final parsed = rawPlates.map(double.tryParse).whereType<double>().where(plateSizesKg.contains).toSet();
-      if (parsed.isNotEmpty) _plates = (parsed.toList()..sort());
+      _plates = parsed.toList()..sort();
+    }
+    try {
+      final d = jsonDecode(_prefs.getString(_doneKey) ?? '{}');
+      if (d is Map) {
+        d.forEach((k, v) {
+          if (v is Map && v['sig'] is int && v['done'] is List) {
+            _done['$k'] = (sig: v['sig'] as int, done: {for (final x in v['done'] as List) '$x'});
+          }
+        });
+      }
+    } on FormatException {
+      // Corrupt data: forget the ticks.
     }
     final bw = _prefs.getDouble(_bodyweightKey);
     if (bw != null && bw >= 20 && bw <= 400) _bodyweightKg = bw;
@@ -92,12 +108,9 @@ class AppStore extends ChangeNotifier {
     await _prefs.setInt(_modeKey, _modeIndex);
   }
 
-  /// At least one plate size always stays selected.
   Future<void> setPlates(Iterable<double> sizes) async {
     final next = sizes.toSet().where(plateSizesKg.contains).toList()..sort();
-    if (next.isEmpty) return;
     _plates = next;
-    _platesChosen = true;
     notifyListeners();
     await _prefs.setStringList(_platesKey, next.map((e) => e.toString()).toList());
   }
@@ -108,13 +121,38 @@ class AppStore extends ChangeNotifier {
     await _prefs.setDouble(_bodyweightKey, kg);
   }
 
+  /// Ticked workout steps for [exerciseId]. Ticks made for a different workout
+  /// (other max, mode, plates...) do not count.
+  Set<String> doneSteps(String exerciseId, int sig) {
+    final d = _done[exerciseId];
+    return d != null && d.sig == sig ? Set.of(d.done) : <String>{};
+  }
+
+  Future<void> toggleStep(String exerciseId, int sig, String stepId) async {
+    final done = doneSteps(exerciseId, sig);
+    if (!done.remove(stepId)) done.add(stepId);
+    _done[exerciseId] = (sig: sig, done: done);
+    notifyListeners();
+    await _persistDone();
+  }
+
+  Future<void> resetWorkout(String exerciseId) async {
+    _done.remove(exerciseId);
+    notifyListeners();
+    await _persistDone();
+  }
+
+  Future<void> _persistDone() => _prefs.setString(
+    _doneKey,
+    jsonEncode({
+      for (final e in _done.entries) e.key: {'sig': e.value.sig, 'done': e.value.done.toList()},
+    }),
+  );
+
   Future<void> saveSettings(String exerciseId, ExerciseSettings settings) async {
     _settings[exerciseId] = settings;
     notifyListeners();
-    await _prefs.setString(
-      _settingsKey,
-      jsonEncode({for (final e in _settings.entries) e.key: e.value.toJson()}),
-    );
+    await _prefs.setString(_settingsKey, jsonEncode({for (final e in _settings.entries) e.key: e.value.toJson()}));
   }
 
   /// Returns the created exercise.
@@ -140,11 +178,9 @@ class AppStore extends ChangeNotifier {
   Future<void> deleteCustom(String id) async {
     _custom = _custom.where((e) => e.id != id).toList();
     _settings.remove(id);
+    _done.remove(id);
     notifyListeners();
-    await _prefs.setString(
-      _settingsKey,
-      jsonEncode({for (final e in _settings.entries) e.key: e.value.toJson()}),
-    );
+    await _prefs.setString(_settingsKey, jsonEncode({for (final e in _settings.entries) e.key: e.value.toJson()}));
     await _persistCustom();
   }
 
