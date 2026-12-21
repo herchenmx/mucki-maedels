@@ -70,3 +70,11 @@ Use conventional commits: `feat:`, `fix:`, `ci:`, `chore:`, `refactor:`, `test:`
 
 ## Pinned Actions (this repo only — not managed by the setup script)
 - Every `uses:` in `.github/workflows/build.yml` is pinned to a full commit SHA with the tag in a trailing comment. Keep it that way when adding or updating actions (look the SHA up with `git ls-remote --tags https://github.com/<owner>/<action>.git`, use the `^{}` line for annotated tags). Bump them by hand every few months.
+
+## Automatic builds (this repo only — OVERRIDES the baseline block above where they disagree)
+The setup script rewrites the baseline block, so this section sits outside it. The owner asked for this change, so ignore the baseline lines that say "manual only", "never add push/schedule triggers", "pushing does NOT build anything" and "tests are not repeated in CI".
+- `.github/workflows/build.yml` runs **automatically on every push to `main` that changes `lib/**`, `web/**`, `assets/**`, `pubspec.yaml` or `pubspec.lock`**, and still by hand (Actions → Build → Run workflow). Pushes that only touch docs, tests, `CLAUDE.md`, the workflow or other files do not build.
+- A `test` job (`flutter analyze` + `flutter test`) must pass before `web` and `deploy` run. If it fails, nothing is deployed.
+- **A qualifying push deploys to the friends' phones with nobody reviewing it.** Always run the full local check first (`flutter pub get && flutter analyze && flutter test && flutter build web`) and only push when it is green. Batch related commits into one push so one build runs.
+- The version comes from the subject of the pushed head commit (same rules as before). Do not widen the path filter, and never add a `schedule` trigger.
+- Never push a half-finished app change to `main`; use `[skip ci]` in the message only for a change that must not deploy.
