@@ -6,6 +6,9 @@ secret word: PAPAYA-0889
 <!-- BEGIN env-baseline (managed by setup script — edits here are overwritten) -->
 **Environment baseline (Flutter: Android + iOS).** Managed by the setup script — change it there, not here. At session start, re-read this file from disk in case the setup script updated it after it was first loaded.
 
+## Session start: unpushed setup commit
+After telling me the secret word, run `git fetch origin main && git log --oneline origin/main..HEAD`. If it lists a commit made by the Flutter environment setup (subject ends in `[skip ci]`), setup could not push it (git can only read during setup). Before anything else: push the current branch (`git push -u origin <current branch>`; if already on `main`, just `git push origin main`), squash merge it to `main` as described under Branch (same commit message, `[skip ci]` included), push `main`, switch back to `main`, re-read this file from disk, and only then work on the prompt that started this session. If nothing is listed, skip all of this.
+
 ## What this app is
 A **PWA** (Flutter web) used on Android AND iOS: friends open the URL and "Add to Home Screen". There is no APK/IPA, no signing, no Apple/Google account. Data lives in the browser's local storage on the device (IndexedDB etc.) — never a backend unless the owner says so. All packages must support web.
 
@@ -27,18 +30,20 @@ Follow these steps in order, every time:
 1. Build and test locally: `flutter pub get && flutter analyze && flutter test && flutter build web`
 2. **Real failure** (analyzer error, failing test, compile error): fix it and repeat step 1. **Failure caused by the sandbox itself** (HTTP 429 / download errors, no emulator, no iOS): not a blocker — say so in the commit message and continue.
 3. Write tests for new logic and run them locally before pushing.
-4. Commit (conventional commit style) and push to `main`. Pushing does NOT build anything: the owner runs the Build workflow manually. After a manual run, if the owner reports a failure, read the job log (if the sandbox allows), fix it and repeat from step 1.
+4. Commit (conventional commit style) and push to `main`. A push that changes the app (`lib/`, `web/`, `assets/`, `pubspec.yaml`, `pubspec.lock`) builds and deploys AUTOMATICALLY once the CI test job passes, with nobody reviewing it first — so only push when step 1 is green, and batch related commits into one push. Pushes that only change docs, tests, `CLAUDE.md` or the workflow do not build. If a run fails (the owner reports it, or you read it with `gh api repos/herchenmx/mucki-maedels/actions/runs`), read the job log (if the sandbox allows), fix it and repeat from step 1.
 5. Never claim iOS works — it has never been run before the owner installs it.
 6. Optionally have a subagent review the code before pushing.
 
 ## Workflows
-`.github/workflows/build.yml` is **manual only** (`workflow_dispatch`) — never add push/schedule triggers unless the owner asks. The owner starts it from GitHub → Actions → Build → Run workflow (inputs: tag, force). Do not trigger it yourself unless asked; you can't (Actions API is blocked in this sandbox).
-- `version` → version from the latest `v*` git tag: `feat!:`/`BREAKING CHANGE` → major, `feat:` → minor, anything else → patch; explicit tag input overrides. Refuses to build if only `**.md`/`docs/**` changed since the last tagged version (unless `force`).
+`.github/workflows/build.yml` starts **automatically on a push to `main` that changes `lib/**`, `web/**`, `assets/**`, `pubspec.yaml` or `pubspec.lock`**, and can also be started by hand (`workflow_dispatch`: GitHub → Actions → Build → Run workflow, inputs: tag, force). Never add a `schedule` trigger and never widen the path filter unless the owner asks. You can't start it through the Actions API (blocked in this sandbox) — pushing does it.
+- `version` → version from the latest `v*` git tag: `feat!:`/`BREAKING CHANGE` → major, `feat:` → minor, anything else → patch (from the subject of the pushed head commit); explicit tag input overrides. Refuses to build if only `**.md`/`docs/**` changed since the last tagged version (unless `force`).
+- `test` → `flutter analyze` + `flutter test`. This is the safety gate: if it fails, `web` and `deploy` do not run.
 - `web` → `flutter build web --base-href /<repo>/`. `deploy` → publishes to GitHub Pages (https://<owner>.github.io/<repo>/). Requires the owner to set Settings → Pages → Source = "GitHub Actions" once. `tag` → pushes the git tag `vX.Y.Z` after deploying, so the next build counts up from it. There is no GitHub Release and no zip: friends install from the Pages URL.
 - **This repo is PUBLIC**: nothing sensitive may ever land in it. The build workflow deploys the PWA to GitHub Pages and pushes a version tag; it does not create GitHub Releases.
 - Because it is served under `/<repo>/`, use relative asset paths and keep `web/manifest.json` (`start_url`, `scope`) correct.
-- Tests are not repeated in CI — they run locally before every push.
+- Tests run in CI as a gate AND locally before every push.
 - The workflow is only generated if missing; once it exists, edit it freely.
+- Pin every action in the workflow to a full commit SHA with the tag as a trailing comment (look it up with `git ls-remote --tags https://github.com/<owner>/<action>.git`; use the `^{}` line for annotated tags) and bump them by hand every few months.
 
 ## Secrets (public repo!)
 Never hardcode secrets, tokens, keys, passwords, API keys or any personal/sensitive values in code, workflow files, tests, docs or commits.
