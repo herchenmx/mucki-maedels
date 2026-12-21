@@ -67,3 +67,6 @@ Use conventional commits: `feat:`, `fix:`, `ci:`, `chore:`, `refactor:`, `test:`
 - There is no server, so there is no real push: the service worker (`sw.js`) reminds only where periodic background sync exists (installed Chromium PWAs); everywhere else the reminder shows when the app is opened. The `backup-state` cache name deliberately has no `mucki-` prefix so builds never delete it. Not verified on iOS Safari.
 - Install gate (`lib/ui/install_gate.dart`): in a normal browser tab the app shows "Install the app first" (iOS / Android steps, and Chrome's own install button where offered) instead of the app, because the installed PWA and the browser tab keep separate data. It is a soft gate: "Continue in the browser anyway" always works. Detection (`isInstalled` in `web/backup_bridge.js`: display-mode media queries + iOS `navigator.standalone`) is untested on real iOS.
 
+
+## Pinned Actions (this repo only — not managed by the setup script)
+- Every `uses:` in `.github/workflows/build.yml` is pinned to a full commit SHA with the tag in a trailing comment. Keep it that way when adding or updating actions (look the SHA up with `git ls-remote --tags https://github.com/<owner>/<action>.git`, use the `^{}` line for annotated tags). Bump them by hand every few months.

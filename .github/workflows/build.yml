@@ -30,7 +30,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       code: ${{ steps.v.outputs.code }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Refuse to build when only docs changed
@@ -83,8 +83,8 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
           cache: true
@@ -103,7 +103,7 @@ jobs:
           sed -i "s/__BUILD_ID__/${VERSION}-${GITHUB_SHA::7}/" build/web/sw.js
           if grep -q __BUILD_ID__ build/web/sw.js; then echo "sw.js was not stamped"; exit 1; fi
           test -f build/web/precache_manifest.json
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: build/web
 
@@ -118,7 +118,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
 
   # No GitHub Release: the app is installed from the Pages URL. The tag only
   # records the version, which the next build counts up from.
@@ -126,7 +126,7 @@ jobs:
     needs: [version, deploy]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Tag this version
         env:
           VERSION: ${{ needs.version.outputs.version }}
