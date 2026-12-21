@@ -1,0 +1,152 @@
+# Mucki Maedels is a private app for friends. No crawling, indexing or AI training.
+# NOTE: crawlers only read robots.txt at the ROOT of a host. On GitHub Pages project
+# sites (/<repo>/) this file is not at the root, so the <meta name="robots"> tags in
+# index.html are the signal that actually travels with the page. Keep both.
+
+# Block OpenAI
+User-agent: GPTBot
+Disallow: /
+
+# Block OpenAI (ChatGPT browsing)
+User-agent: ChatGPT-User
+Disallow: /
+
+# Block OpenAI (search)
+User-agent: OAI-SearchBot
+Disallow: /
+
+# Block Anthropic's Claude
+User-agent: ClaudeBot
+Disallow: /
+
+# Block Anthropic (legacy)
+User-agent: anthropic-ai
+Disallow: /
+
+# Block Anthropic (legacy)
+User-agent: Claude-Web
+Disallow: /
+
+# Block Anthropic (user fetch)
+User-agent: Claude-User
+Disallow: /
+
+# Block Anthropic (search)
+User-agent: Claude-SearchBot
+Disallow: /
+
+# Block Common Crawl Bot
+User-agent: CCBot
+Disallow: /
+
+# Block Google's Gemini
+User-agent: Google-Extended
+Disallow: /
+
+# Block Google (Gemini fetch)
+User-agent: Google-CloudVertexBot
+Disallow: /
+
+# Block Bytespider
+User-agent: Bytespider
+Disallow: /
+
+# Block Perplexity
+User-agent: PerplexityBot
+Disallow: /
+
+# Block Perplexity (user fetch)
+User-agent: Perplexity-User
+Disallow: /
+
+# Block Apple AI
+User-agent: Applebot-Extended
+Disallow: /
+
+# Block Amazon
+User-agent: Amazonbot
+Disallow: /
+
+# Block Meta
+User-agent: meta-externalagent
+Disallow: /
+
+# Block Meta
+User-agent: meta-externalfetcher
+Disallow: /
+
+# Block Meta (Facebook)
+User-agent: FacebookBot
+Disallow: /
+
+# Block Cohere
+User-agent: cohere-ai
+Disallow: /
+
+# Block Mistral
+User-agent: MistralAI-User
+Disallow: /
+
+# Block DuckDuckGo AI
+User-agent: DuckAssistBot
+Disallow: /
+
+# Block You.com
+User-agent: YouBot
+Disallow: /
+
+# Block Diffbot
+User-agent: Diffbot
+Disallow: /
+
+# Block Allen Institute (AI2)
+User-agent: AI2Bot
+Disallow: /
+
+# Block Omgili
+User-agent: omgili
+Disallow: /
+
+# Block Omgili
+User-agent: omgilibot
+Disallow: /
+
+# Block ImagesiftBot
+User-agent: ImagesiftBot
+Disallow: /
+
+# Block Timpi
+User-agent: Timpibot
+Disallow: /
+
+# Block Huawei Petal
+User-agent: PetalBot
+Disallow: /
+
+# Block Webz.io
+User-agent: Webzio-Extended
+Disallow: /
+
+# Block Kagi
+User-agent: Kagibot
+Disallow: /
+
+# Block Img2dataset
+User-agent: img2dataset
+Disallow: /
+
+# Block Scrapy
+User-agent: Scrapy
+Disallow: /
+
+# Block SemrushBot
+User-agent: SemrushBot
+Disallow: /
+
+# Block AhrefsBot
+User-agent: AhrefsBot
+Disallow: /
+
+# Block MJ12bot
+User-agent: MJ12bot
+Disallow: /

@@ -21,6 +21,16 @@
   <meta name="description" content="Mucki Maedels - lifting tracker">
 
   <!--
+    Crawler / AI blocking. GitHub Pages cannot send an X-Robots-Tag HTTP header,
+    so the equivalent meta tags are used. Together with web/robots.txt. This page
+    is only a minimal shell: all content is rendered by JavaScript (Flutter).
+    noai / noimageai are unofficial but respected by some AI scrapers.
+  -->
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai">
+  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+  <meta name="bingbot" content="noindex, nofollow, noarchive, nosnippet">
+
+  <!--
     Uncomment the tag below to lay the app out underneath the parts of the
     screen that the device obstructs, such as a display cutout, the rounded
     corners of the screen, or a home indicator.
