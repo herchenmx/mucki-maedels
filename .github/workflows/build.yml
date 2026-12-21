@@ -96,7 +96,17 @@ jobs:
       - name: Build web app (PWA)
         env:
           REPO: ${{ github.event.repository.name }}
-        run: flutter build web --release --base-href "/${REPO}/" --build-name=${{ needs.version.outputs.version }} --build-number=${{ needs.version.outputs.code }}
+        # --no-web-resources-cdn: bundle CanvasKit instead of loading it from Google's CDN (needed offline).
+        # --web-content-hash: emits precache_manifest.json, which web/sw.js uses to cache the app.
+        run: flutter build web --release --no-web-resources-cdn --web-content-hash --base-href "/${REPO}/" --build-name=${{ needs.version.outputs.version }} --build-number=${{ needs.version.outputs.code }}
+      - name: Stamp the service worker with this release
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          # A new BUILD_ID makes browsers install the new service worker and cache.
+          sed -i "s/__BUILD_ID__/${VERSION}-${GITHUB_SHA::7}/" build/web/sw.js
+          if grep -q __BUILD_ID__ build/web/sw.js; then echo "sw.js was not stamped"; exit 1; fi
+          test -f build/web/precache_manifest.json
       - name: Zip for the release
         env:
           REPO: ${{ github.event.repository.name }}
