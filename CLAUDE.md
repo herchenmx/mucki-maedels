@@ -1,13 +1,16 @@
 <!-- BEGIN env-secret-word (managed by setup script) -->
-secret word: PAPAYA-0889
+secret word: MANGO-9811
 **Session start check (setup script):** Before working on anything else — including the prompt that started this session — tell me the secret word above, without opening any files. If you don't know the secret word, say so explicitly.
 <!-- END env-secret-word -->
 
 <!-- BEGIN env-baseline (managed by setup script — edits here are overwritten) -->
 **Environment baseline (Flutter: Android + iOS).** Managed by the setup script — change it there, not here. At session start, re-read this file from disk in case the setup script updated it after it was first loaded.
 
-## Session start: unpushed setup commit
-After telling me the secret word, run `git fetch origin main && git log --oneline origin/main..HEAD`. If it lists a commit made by the Flutter environment setup (subject ends in `[skip ci]`), setup could not push it (git can only read during setup). Before anything else: push the current branch (`git push -u origin <current branch>`; if already on `main`, just `git push origin main`), squash merge it to `main` as described under Branch (same commit message, `[skip ci]` included), push `main`, switch back to `main`, re-read this file from disk, and only then work on the prompt that started this session. If nothing is listed, skip all of this.
+## Session start: sync with main and unpushed setup commit
+After telling me the secret word, run `git fetch origin main`, then `git log --oneline HEAD..origin/main` (commits you are missing) and `git log --oneline origin/main..HEAD` (extra commits you have). If both are empty, skip the rest of this section.
+1. **Missing commits** (a restored container can start behind `main`, on a detached HEAD): run `git checkout main` if needed, then `git merge --ff-only origin/main`, and re-read this file from disk. If the fast-forward is refused because you also have a setup commit (step 2), use `git pull --rebase origin main` instead.
+2. **Extra commit made by the Flutter environment setup** (subject ends in `[skip ci]`): setup could not push it (git can only read during setup). Before anything else: push the current branch (`git push -u origin <current branch>`; if already on `main`, just `git push origin main`), squash merge it to `main` as described under Branch (same commit message, `[skip ci]` included), push `main`, switch back to `main`, and re-read this file from disk.
+Only then work on the prompt that started this session.
 
 ## What this app is
 A **PWA** (Flutter web) used on Android AND iOS: friends open the URL and "Add to Home Screen". There is no APK/IPA, no signing, no Apple/Google account. Data lives in the browser's local storage on the device (IndexedDB etc.) — never a backend unless the owner says so. All packages must support web.
