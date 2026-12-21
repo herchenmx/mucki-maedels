@@ -14,6 +14,7 @@ import '../domain/workout.dart';
 import 'app_sheet.dart';
 import 'base_sheet.dart';
 import 'bodyweight_sheet.dart';
+import 'customise_sheet.dart';
 import 'centered_body.dart';
 import 'exercise_form_page.dart';
 import 'level_guess_sheet.dart';
@@ -22,6 +23,7 @@ import 'reps_sheet.dart';
 import 'round_back_button.dart';
 import 'section_card.dart';
 import 'workout_card.dart';
+import 'working_sheet.dart';
 
 class ExercisePage extends StatelessWidget {
   const ExercisePage({super.key, required this.store, required this.exerciseId});
@@ -65,6 +67,22 @@ class ExercisePage extends StatelessWidget {
     if (isDone || !step.asksReps) return store.toggleStep(exId, sig, step.id);
     final reps = await showRepsSheet(context, repMin: step.reps, repMax: step.repMax ?? step.reps);
     if (reps != null) await store.toggleStep(exId, sig, step.id, reps: reps);
+  }
+
+  Future<void> _customise(BuildContext context) async {
+    final tweaks = await showCustomiseSheet(context, base: store.baseMode, current: store.mode);
+    if (tweaks != null) await store.setTweaks(tweaks);
+  }
+
+  Future<void> _editWorking(
+    BuildContext context,
+    Exercise ex,
+    ExerciseSettings s,
+    double calculated,
+    double current,
+  ) async {
+    final choice = await showWorkingSheet(context, calculatedKg: calculated, currentKg: current);
+    if (choice != null) await store.saveSettings(ex.id, s.withWorking(choice.kg));
   }
 
   Future<void> _editBodyweight(BuildContext context) async {
@@ -137,9 +155,14 @@ class ExercisePage extends StatelessWidget {
         final oneRm = s.oneRmKg;
         final plateSet = ex.equipment.usesPlates ? store.plateSet : null;
         final platesMissing = plateSet != null && store.plates.isEmpty;
-        final working = oneRm == null || base == null || platesMissing
+        final calculated = oneRm == null || base == null || platesMissing
             ? null
             : workingWeightKg(oneRmKg: oneRm, mode: mode, equipment: ex.equipment, baseKg: base, plateSet: plateSet);
+        // Their own weight only counts while sets, reps or rest are customised.
+        final ownKg = store.isCustomised ? s.workingKg : null;
+        final working = calculated == null || base == null || ownKg == null
+            ? calculated
+            : snapOwnWorkingKg(kg: ownKg, equipment: ex.equipment, baseKg: base, plateSet: plateSet);
         final warmups = working == null || base == null
             ? const <WarmupSet>[]
             : suggestWarmups(
@@ -202,7 +225,7 @@ class ExercisePage extends StatelessWidget {
                   onGuess: () => _guessMax(context, ex, s, base),
                 ),
                 const SizedBox(height: 12),
-                _ModeCard(store: store, mode: mode),
+                _ModeCard(store: store, mode: mode, onCustomise: () => _customise(context)),
                 if (ex.equipment.hasBase) ...[
                   const SizedBox(height: 12),
                   _BaseCard(baseKg: base, onEdit: () => _editBase(context, ex, s, base)),
@@ -220,7 +243,16 @@ class ExercisePage extends StatelessWidget {
                   ),
                 ] else if (working != null) ...[
                   const SizedBox(height: 12),
-                  _WorkingHero(exercise: ex, mode: mode, workingKg: working, baseKg: base, plateSet: plateSet),
+                  _WorkingHero(
+                    exercise: ex,
+                    mode: mode,
+                    workingKg: working,
+                    baseKg: base,
+                    plateSet: plateSet,
+                    customised: store.isCustomised,
+                    isOwn: ownKg != null,
+                    onEdit: () => _editWorking(context, ex, s, calculated!, working),
+                  ),
                   const SizedBox(height: 12),
                   WorkoutCard(
                     steps: steps,
@@ -694,9 +726,10 @@ class _PlatesCard extends StatelessWidget {
 }
 
 class _ModeCard extends StatelessWidget {
-  const _ModeCard({required this.store, required this.mode});
+  const _ModeCard({required this.store, required this.mode, required this.onCustomise});
 
   final AppStore store;
+  final VoidCallback onCustomise;
   final TrainingMode mode;
 
   @override
@@ -724,7 +757,16 @@ class _ModeCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        Text('${mode.repsLabel} · ${mode.percentLabel} · ${mode.restLabel}'),
+        Text('${mode.sets} sets · ${mode.repsLabel} · ${mode.percentLabel} · ${mode.restLabel}'),
+        if (store.isCustomised) Text('Some of these are your own numbers.', style: helperStyle(context)),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            onPressed: onCustomise,
+            child: Text(store.isCustomised ? 'Change my numbers' : 'Customise sets, reps and rest'),
+          ),
+        ),
         if (!store.modeChosen) ...[
           const SizedBox(height: 12),
           FilledButton.tonal(onPressed: () => store.setMode(store.modeIndex), child: Text('Keep ${mode.name}')),
@@ -742,7 +784,15 @@ class _WorkingHero extends StatelessWidget {
     required this.workingKg,
     required this.baseKg,
     required this.plateSet,
+    required this.customised,
+    required this.isOwn,
+    required this.onEdit,
   });
+
+  /// Sets, reps or rest are the user's own: then the weight can be too.
+  final bool customised;
+  final bool isOwn;
+  final VoidCallback onEdit;
 
   final Exercise exercise;
   final TrainingMode mode;
@@ -770,13 +820,18 @@ class _WorkingHero extends StatelessWidget {
               '${formatKg(workingKg)} kg',
               style: theme.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const Text('Working weight'),
+            Text(isOwn ? 'Working weight · your own' : 'Working weight'),
             if (detail.isNotEmpty) ...[const SizedBox(height: 4), Text(detail)],
             const SizedBox(height: 8),
             Text(
               '${mode.sets} sets · ${mode.repsLabel} · ${mode.restLabel}',
               style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
+            if (customised)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(onPressed: onEdit, child: Text(isOwn ? 'Change my weight' : 'Set my own weight')),
+              ),
           ],
         ),
       ),

@@ -24,9 +24,42 @@ class TrainingMode {
   /// Normal (working) sets after the warmups.
   final int sets;
 
-  String get repsLabel => '$repMin–$repMax reps';
+  /// The mode with the user's own numbers where they set any.
+  TrainingMode tweaked(ModeTweaks t) => TrainingMode(
+    name: name,
+    repMin: t.repMin ?? repMin,
+    repMax: t.repMax ?? repMax,
+    percentOfOneRm: percentOfOneRm,
+    restSeconds: t.restSeconds ?? restSeconds,
+    sets: t.sets ?? sets,
+    goal: goal,
+  );
+
+  String get repsLabel => repMin == repMax ? '$repMin reps' : '$repMin–$repMax reps';
   String get percentLabel => '${(percentOfOneRm * 100).round()}% of 1RM';
   String get restLabel => '${formatDuration(restSeconds)} rest';
+}
+
+/// The user's own sets, reps and rest. Null = use the training mode's number.
+class ModeTweaks {
+  const ModeTweaks({this.sets, this.repMin, this.repMax, this.restSeconds});
+
+  final int? sets;
+  final int? repMin;
+  final int? repMax;
+  final int? restSeconds;
+
+  static const none = ModeTweaks();
+
+  bool get isEmpty => sets == null && repMin == null && repMax == null && restSeconds == null;
+
+  Map<String, Object?> toJson() => {'sets': sets, 'repMin': repMin, 'repMax': repMax, 'restSeconds': restSeconds};
+
+  factory ModeTweaks.fromJson(Object? json) {
+    if (json is! Map) return none;
+    int? i(String k) => json[k] is num && (json[k] as num) > 0 ? (json[k] as num).toInt() : null;
+    return ModeTweaks(sets: i('sets'), repMin: i('repMin'), repMax: i('repMax'), restSeconds: i('restSeconds'));
+  }
 }
 
 /// "30s", "1 min", "1:30 min".
@@ -46,7 +79,7 @@ const trainingModes = <TrainingMode>[
     repMax: 5,
     percentOfOneRm: 0.90,
     restSeconds: 180,
-    sets: 4,
+    sets: 6,
     goal: 'Build muscle and strength together. Heavy weights for few reps with long rests, so every set is demanding.',
   ),
   TrainingMode(
@@ -55,7 +88,7 @@ const trainingModes = <TrainingMode>[
     repMax: 8,
     percentOfOneRm: 0.85,
     restSeconds: 120,
-    sets: 4,
+    sets: 5,
     goal: 'Build muscle size with solid strength gains. Moderately heavy weights, medium reps and longer rests.',
   ),
   TrainingMode(
@@ -64,7 +97,7 @@ const trainingModes = <TrainingMode>[
     repMax: 12,
     percentOfOneRm: 0.70,
     restSeconds: 90,
-    sets: 3,
+    sets: 4,
     goal: 'Classic muscle building. Moderate weights for 8–12 reps: enough load and enough volume to grow the muscle.',
   ),
   TrainingMode(
@@ -82,7 +115,7 @@ const trainingModes = <TrainingMode>[
     repMax: 20,
     percentOfOneRm: 0.40,
     restSeconds: 30,
-    sets: 3,
+    sets: 2,
     goal: 'Build maximum stamina in the muscle. Light weights, many reps and very short rests.',
   ),
 ];

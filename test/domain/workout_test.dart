@@ -6,10 +6,17 @@ import 'package:mucki_maedels/domain/warmup.dart';
 import 'package:mucki_maedels/domain/workout.dart';
 
 void main() {
+  test('own numbers replace the mode only where set', () {
+    final m = trainingModes[3].tweaked(const ModeTweaks(sets: 5, restSeconds: 90));
+    expect((m.sets, m.repMin, m.repMax, m.restSeconds), (5, 12, 15, 90));
+    expect(ModeTweaks.none.isEmpty, isTrue);
+    expect(ModeTweaks.fromJson(const ModeTweaks(repMin: 8).toJson()).repMin, 8);
+  });
+
   final mode = trainingModes[3]; // normal strength endurance: 3 sets, 12-15 reps, 1 min
 
   test('every mode says how many normal sets', () {
-    expect(trainingModes.map((m) => m.sets), everyElement(greaterThan(0)));
+    expect(trainingModes.map((m) => m.sets), [6, 5, 4, 3, 2]);
   });
 
   test('plate-loaded: prep, warmup, rest & prep, normal sets', () {

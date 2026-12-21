@@ -2,7 +2,14 @@ import 'one_rep_max.dart';
 
 /// What the user told the app about one exercise.
 class ExerciseSettings {
-  const ExerciseSettings({this.oneRmKg, this.baseKg, this.heavyWeightKg, this.heavyReps, this.levelGuess});
+  const ExerciseSettings({
+    this.oneRmKg,
+    this.baseKg,
+    this.heavyWeightKg,
+    this.heavyReps,
+    this.levelGuess,
+    this.workingKg,
+  });
 
   /// Known or estimated 1RM, total weight (base included).
   final double? oneRmKg;
@@ -19,38 +26,55 @@ class ExerciseSettings {
   final double? heavyWeightKg;
   final int? heavyReps;
 
+  /// The user's own working weight (total, base included). Only used while they
+  /// have customised sets, reps or rest; null = use the calculated one.
+  final double? workingKg;
+
   bool get hasOneRm => oneRmKg != null;
   bool get isLevelGuess => levelGuess != null;
   bool get isEstimated => heavyWeightKg != null && heavyReps != null && heavyReps! > 1;
 
-  ExerciseSettings withKnownOneRm(double kg) => ExerciseSettings(oneRmKg: kg, baseKg: baseKg);
+  ExerciseSettings withKnownOneRm(double kg) => ExerciseSettings(oneRmKg: kg, baseKg: baseKg, workingKg: workingKg);
 
   ExerciseSettings withHeavySet(double weightKg, int reps) => ExerciseSettings(
-        oneRmKg: estimateOneRepMax(weightKg, reps),
-        baseKg: baseKg,
-        heavyWeightKg: weightKg,
-        heavyReps: reps,
-      );
+    oneRmKg: estimateOneRepMax(weightKg, reps),
+    baseKg: baseKg,
+    workingKg: workingKg,
+    heavyWeightKg: weightKg,
+    heavyReps: reps,
+  );
 
   /// 1RM estimated from bodyweight and the level the user picked.
   ExerciseSettings withLevelGuess(double oneRmKg, int level) =>
-      ExerciseSettings(oneRmKg: oneRmKg, baseKg: baseKg, levelGuess: level);
+      ExerciseSettings(oneRmKg: oneRmKg, baseKg: baseKg, levelGuess: level, workingKg: workingKg);
 
   ExerciseSettings withBase(double kg) => ExerciseSettings(
-        oneRmKg: oneRmKg,
-        baseKg: kg,
-        heavyWeightKg: heavyWeightKg,
-        heavyReps: heavyReps,
-        levelGuess: levelGuess,
-      );
+    oneRmKg: oneRmKg,
+    baseKg: kg,
+    heavyWeightKg: heavyWeightKg,
+    heavyReps: heavyReps,
+    levelGuess: levelGuess,
+    workingKg: workingKg,
+  );
+
+  /// Own working weight, or null to go back to the calculated one.
+  ExerciseSettings withWorking(double? kg) => ExerciseSettings(
+    oneRmKg: oneRmKg,
+    baseKg: baseKg,
+    heavyWeightKg: heavyWeightKg,
+    heavyReps: heavyReps,
+    levelGuess: levelGuess,
+    workingKg: kg,
+  );
 
   Map<String, Object?> toJson() => {
-        'oneRmKg': oneRmKg,
-        'baseKg': baseKg,
-        'heavyWeightKg': heavyWeightKg,
-        'heavyReps': heavyReps,
-        'levelGuess': levelGuess,
-      };
+    'oneRmKg': oneRmKg,
+    'baseKg': baseKg,
+    'heavyWeightKg': heavyWeightKg,
+    'heavyReps': heavyReps,
+    'levelGuess': levelGuess,
+    'workingKg': workingKg,
+  };
 
   factory ExerciseSettings.fromJson(Object? json) {
     if (json is! Map) return const ExerciseSettings();
@@ -61,6 +85,7 @@ class ExerciseSettings {
       heavyWeightKg: d('heavyWeightKg'),
       heavyReps: json['heavyReps'] is num ? (json['heavyReps'] as num).toInt() : null,
       levelGuess: json['levelGuess'] is num ? (json['levelGuess'] as num).toInt() : null,
+      workingKg: d('workingKg'),
     );
   }
 }

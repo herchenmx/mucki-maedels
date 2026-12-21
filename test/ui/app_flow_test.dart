@@ -16,7 +16,7 @@ Future<AppStore> pumpApp(
 ]) async {
   SharedPreferences.setMockInitialValues({if (plates) 'plates_available_v1': allPlates, ...initial});
   final store = await AppStore.load();
-  tester.view.physicalSize = const Size(800, 3600); // tall: the whole page is built
+  tester.view.physicalSize = const Size(800, 5200); // tall: the whole page is built
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MuckiApp(store: store));
@@ -82,7 +82,7 @@ void main() {
     expect(find.text('Bodybuilding'), findsWidgets);
     expect(find.text('70 kg'), findsOneWidget);
     expect(find.textContaining('20 kg base + 25 kg per side (1× 25 kg or '), findsOneWidget);
-    expect(find.text('3 sets · 8–12 reps · 1:30 min rest'), findsOneWidget);
+    expect(find.text('4 sets · 8–12 reps · 1:30 min rest'), findsOneWidget);
 
     // The workout: prep, 3 warmups (large muscle, 70 kg), 3 normal sets, with rests.
     expect(find.text('Your workout'), findsOneWidget);
@@ -97,14 +97,15 @@ void main() {
     expect(find.text('Rest & prep your equipment for normal set #1'), findsOneWidget);
     expect(find.textContaining('Rest 1 min. Keep what you have on the bar and add 5 kg per side (1× 5 kg or 2× 2.5 kg'),
         findsNWidgets(3));
-    for (final n in [1, 2, 3]) {
-      expect(find.text('Normal set #$n of 3'), findsOneWidget);
-      expect(find.text('70 kg (= 25 kg × 2 + 20 kg base) × 8–12 reps'), findsNWidgets(3));
+    for (final n in [1, 2, 3, 4]) {
+      expect(find.text('Normal set #$n of 4'), findsOneWidget);
     }
+    expect(find.text('70 kg (= 25 kg × 2 + 20 kg base) × 8–12 reps'), findsNWidgets(4));
     // Same weight again: just rest.
     expect(find.text('Rest before normal set #2'), findsOneWidget);
     expect(find.text('Rest before normal set #3'), findsOneWidget);
-    expect(find.text('Rest 1:30 min'), findsNWidgets(2));
+    expect(find.text('Rest before normal set #4'), findsOneWidget);
+    expect(find.text('Rest 1:30 min'), findsNWidgets(3));
   });
 
   testWidgets('heavy-set route estimates the 1RM with Epley', (tester) async {
@@ -149,7 +150,7 @@ void main() {
     expect(store.modeIndex, 0);
     // 90% of 100 = 90 -> plates 70 -> 90 kg.
     expect(find.text('90 kg'), findsOneWidget);
-    expect(find.text('4 sets · 3–5 reps · 3 min rest'), findsOneWidget);
+    expect(find.text('6 sets · 3–5 reps · 3 min rest'), findsOneWidget);
   });
 
   testWidgets('switching the bar from 20 to 15 kg changes the load', (tester) async {
@@ -305,7 +306,7 @@ void main() {
     expect(header, greaterThan(sizeOf(tester, find.text('100 kg'))));
     expect(header, greaterThan(sizeOf(tester, find.text('20 kg'))));
     expect(header, greaterThan(sizeOf(tester, find.text('Bodybuilding').first)));
-    expect(header, greaterThan(sizeOf(tester, find.text('Normal set #1 of 3').first)));
+    expect(header, greaterThan(sizeOf(tester, find.text('Normal set #1 of 4').first)));
   });
 
   testWidgets('exercise page order: max, mode, base, plates, the rest, strength level last', (tester) async {
@@ -594,5 +595,72 @@ void main() {
     expect(find.text('0 kg shifted'), findsOneWidget);
     expect(find.text('Reset ticks'), findsNothing);
     expect(store.doneSteps('b-squat-olympic-barbell', 0), isEmpty);
+  });
+
+  testWidgets('customise sets, reps and rest; then the working weight is yours to set', (tester) async {
+    final store = await pumpApp(tester, {
+      'training_mode_v1': 3,
+      'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":71.5,"baseKg":20}}',
+    });
+    await openExercise(tester, 'squat', 'Olympic barbell');
+    expect(find.text('3 sets · 12–15 reps · 55% of 1RM · 1 min rest'), findsOneWidget);
+    expect(find.text('Set my own weight'), findsNothing); // not before something is customised
+
+    await tester.tap(find.text('Customise sets, reps and rest'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), '5'); // sets
+    await tester.enterText(fields.at(1), '8'); // reps from
+    await tester.enterText(fields.at(2), '10'); // reps to
+    await tester.enterText(fields.at(3), '90'); // rest
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(store.isCustomised, isTrue);
+    expect(find.text('5 sets · 8–10 reps · 55% of 1RM · 1:30 min rest'), findsOneWidget);
+    expect(find.text('Some of these are your own numbers.'), findsOneWidget);
+    // The timeline follows: 5 normal sets with the new reps and rest.
+    expect(find.text('Normal set #5 of 5'), findsOneWidget);
+    expect(find.text('Normal set #6 of 6'), findsNothing);
+    expect(find.textContaining('× 8–10 reps'), findsNWidgets(5));
+    expect(find.text('Rest 1:30 min'), findsWidgets);
+
+    // Now the working weight can be set (calculated: 40 kg on a 20 kg base).
+    await tester.tap(find.text('Set my own weight'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '60');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(store.settingsFor('b-squat-olympic-barbell').workingKg, 60);
+    expect(find.text('60 kg'), findsOneWidget);
+    expect(find.text('Working weight · your own'), findsOneWidget);
+    expect(find.text('Normal set #1 of 5'), findsOneWidget);
+    expect(find.textContaining('60 kg (= 20 kg × 2 + 20 kg base) × 8–10 reps'), findsNWidgets(5));
+
+    // Back to the mode's numbers: the own weight is ignored again.
+    await tester.tap(find.text('Change my numbers'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Use the numbers of'));
+    await tester.pumpAndSettle();
+    expect(store.isCustomised, isFalse);
+    expect(find.text('40 kg'), findsOneWidget);
+    expect(find.text('Set my own weight'), findsNothing);
+    expect(find.text('Normal set #3 of 3'), findsOneWidget);
+  });
+
+  testWidgets('own working weight snaps to what the plates can load', (tester) async {
+    await pumpApp(tester, {
+      'training_mode_v1': 3,
+      'plates_available_v1': ['10.0'],
+      'training_tweaks_v1': '{"sets":2}',
+      'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":71.5,"baseKg":20,"workingKg":57}}',
+    }, false);
+    await openExercise(tester, 'squat', 'Olympic barbell');
+    // 57 kg is about 18.75 kg a side; with only 10 kg plates the closest is 20 a side = 60 kg.
+    expect(find.text('Working weight · your own'), findsOneWidget);
+    expect(find.text('60 kg'), findsOneWidget);
   });
 }

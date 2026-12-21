@@ -30,6 +30,21 @@ double workingWeightKg({
   return base + rounded;
 }
 
+/// The user's own working weight, moved to what the equipment can actually load:
+/// never below the base, a whole plate step above it, and with limited plates the
+/// closest weight that can be built.
+double snapOwnWorkingKg({
+  required double kg,
+  required Equipment equipment,
+  required double baseKg,
+  PlateSet? plateSet,
+}) {
+  final base = equipment.hasBase ? baseKg : 0.0;
+  var plates = roundToStep(math.max(0.0, kg - base), equipment.incrementKg);
+  if (equipment.usesPlates && plateSet != null) plates = plateSet.snapNearest(plates / 2) * 2;
+  return base + plates;
+}
+
 /// "12.5", "20", "11.25": no trailing zeros, at most two decimals.
 String formatKg(double kg) {
   var s = kg.toStringAsFixed(2);
