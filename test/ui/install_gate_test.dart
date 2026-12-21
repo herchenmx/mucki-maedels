@@ -29,8 +29,11 @@ void main() {
       f.installKind = InstallPlatform.ios;
     });
     expect(find.text('Install the app first'), findsOneWidget);
-    expect(find.textContaining('Add to Home Screen'), findsOneWidget);
+    expect(find.textContaining('Add to Home Screen'), findsWidgets);
     expect(find.textContaining('keep separate data'), findsOneWidget);
+    expect(find.textContaining('Open this page in Safari.'), findsNothing); // they are in a browser already
+    expect(find.textContaining('Tap the Share button'), findsOneWidget);
+    expect(find.textContaining('Open this page in Safari and try again'), findsOneWidget); // only as a fallback
     expect(find.text('Install app'), findsNothing); // Safari cannot open an install prompt
     expect(find.text('Your data is yours'), findsNothing); // the app itself is not shown
   });
@@ -53,7 +56,7 @@ void main() {
       f.installKind = InstallPlatform.android;
     });
     expect(find.text('Install app'), findsNothing);
-    expect(find.textContaining('Install app" (or'), findsOneWidget);
+    expect(find.textContaining('Tap "Install app" or'), findsOneWidget);
   });
 
   testWidgets('soft gate: "Continue in the browser anyway" always gets into the app', (tester) async {

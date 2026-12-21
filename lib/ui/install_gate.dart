@@ -33,15 +33,14 @@ class _InstallGateState extends State<InstallGate> {
     final kind = platform.installPlatform;
     final steps = switch (kind) {
       InstallPlatform.ios => const [
-        'Open this page in Safari.',
-        'Tap the Share button (the square with an arrow pointing up).',
+        'Tap the Share button (the square with an arrow pointing up). In some browsers it is in the ⋯ menu.',
         'Scroll down and tap "Add to Home Screen", then "Add".',
       ],
       InstallPlatform.android => const [
-        'Tap the ⋮ menu at the top right of Chrome.',
-        'Tap "Install app" (or "Add to Home screen").',
+        'Open your browser menu (⋮ or ≡).',
+        'Tap "Install app" or "Add to Home screen".',
       ],
-      InstallPlatform.other => const ['Use your browser\'s menu and choose "Install app" or "Add to Home Screen".'],
+      InstallPlatform.other => const ['Open your browser menu and choose "Install app" or "Add to Home Screen".'],
     };
     return Scaffold(
       body: SafeArea(
@@ -102,6 +101,14 @@ class _InstallGateState extends State<InstallGate> {
                             Text('${i + 1}.  ', style: emphasisStyle(context)),
                             Expanded(child: Text(steps[i])),
                           ],
+                        ),
+                      ),
+                    if (kind == InstallPlatform.ios)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          "Can't find \"Add to Home Screen\"? Open this page in Safari and try again.",
+                          style: helperStyle(context),
                         ),
                       ),
                   ],
