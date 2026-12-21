@@ -60,3 +60,9 @@ Use conventional commits: `feat:`, `fix:`, `ci:`, `chore:`, `refactor:`, `test:`
 - `sw.js` precaches the app shell and only the two normal CanvasKit variants (`canvaskit/` and `canvaskit/chromium/`), cache-first, one cache per build. A new build takes over only after every app window was closed.
 - To test: `flutter build web --no-web-resources-cdn --web-content-hash --base-href /<repo>/`, stamp `sw.js`, serve it under `/<repo>/`, load it once in Chromium, then reload with the network off (Playwright `context.setOffline(true)`).
 - Offline has only been verified in Chromium. iOS Safari is untested (it may evict cached files and data).
+
+## Backup (this repo only — not managed by the setup script)
+- Data lives in localStorage, which a browser may evict. The start page has a backup card: Export / Import as one JSON file (`lib/data/backup.dart`, `version` field for future formats), a 7-day reminder (in-app toast and/or notification, both opt-in) and a `navigator.storage.persist()` request.
+- Browser features go through `web/backup_bridge.js` (plain JS, loaded in `index.html`) and `lib/platform/` (swapped for a fake in tests). An export only counts as made (`lastExport`) when the save dialog / share sheet finished, or the user confirmed a plain download.
+- There is no server, so there is no real push: the service worker (`sw.js`) reminds only where periodic background sync exists (installed Chromium PWAs); everywhere else the reminder shows when the app is opened. The `backup-state` cache name deliberately has no `mucki-` prefix so builds never delete it. Not verified on iOS Safari.
+

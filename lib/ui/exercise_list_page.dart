@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/app_store.dart';
 import '../domain/exercise.dart';
 import '../domain/weights.dart';
+import '../platform/platform.dart';
+import 'backup_card.dart';
 import 'centered_body.dart';
 import 'exercise_form_page.dart';
 import 'exercise_page.dart';
@@ -19,6 +21,64 @@ class ExerciseListPage extends StatefulWidget {
 
 class _ExerciseListPageState extends State<ExerciseListPage> {
   String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_syncReminders);
+    platform.onAppVisible(_remind);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncReminders();
+      _remind();
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_syncReminders);
+    super.dispose();
+  }
+
+  /// Tells the service worker how reminders are set, so it can remind while the app is closed.
+  void _syncReminders() {
+    final s = widget.store;
+    platform.syncReminderState(
+      enabled: s.remindNotify,
+      lastExport: s.lastExport,
+      baseline: s.reminderBaseline,
+      lastNotified: s.lastNotified,
+    );
+  }
+
+  bool _toastShown = false;
+
+  /// A backup is due: show the in-app toast (once per start) and the notification
+  /// (at most once a day), whichever the user switched on.
+  Future<void> _remind() async {
+    final s = widget.store;
+    if (!mounted || !s.backupDue) return;
+    if (s.remindInApp && !_toastShown) {
+      _toastShown = true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Time to back up your data.'),
+          duration: const Duration(seconds: 12),
+          action: SnackBarAction(label: 'Export now', onPressed: () => runExport(context, s)),
+        ),
+      );
+    }
+    final last = s.lastNotified;
+    if (s.remindNotify &&
+        platform.notificationPermission == 'granted' &&
+        (last == null || DateTime.now().difference(last) >= const Duration(hours: 20))) {
+      if (await platform.notify(
+        'Time to back up your data',
+        'Your Mucki Mädels data only lives on this device. Open the app and tap Export backup.',
+      )) {
+        await s.markNotified();
+      }
+    }
+  }
 
   bool _matches(Exercise e) {
     final q = _query.trim().toLowerCase();
@@ -163,6 +223,7 @@ class _ExerciseListPageState extends State<ExerciseListPage> {
                 padding: const EdgeInsets.only(bottom: 110),
                 children: [
                   _header(),
+                  BackupCard(store: widget.store),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
                     child: TextField(

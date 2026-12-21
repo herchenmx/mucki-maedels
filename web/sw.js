@@ -64,3 +64,44 @@ async function respond(req) {
   if (res.status === 200 && !navigate) await cache.put(req, res.clone());
   return res;
 }
+
+// Backup reminder. The page keeps its reminder settings in the cache 'backup-state' (a
+// service worker cannot read localStorage). Browsers that support periodic background sync
+// (installed PWAs on Chromium) wake us up now and then; everywhere else the app shows the
+// reminder when it is opened. The cache name has no PREFIX, so builds never delete it.
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
+const STATE = new URL('backup-state.json', self.registration.scope).href;
+
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag === 'backup-reminder') event.waitUntil(remind());
+});
+
+async function remind() {
+  const cache = await caches.open('backup-state');
+  const hit = await cache.match(STATE);
+  if (!hit) return;
+  const state = await hit.json();
+  if (!state.enabled) return;
+  const now = Date.now();
+  const since = Math.max(state.lastExport || 0, state.baseline || 0);
+  if (now - since < WEEK || now - (state.lastNotified || 0) < DAY) return;
+  await self.registration.showNotification('Time to back up your data', {
+    body: 'Your Mucki Mädels data only lives on this device. Open the app and tap Export backup.',
+    tag: 'backup-reminder',
+    icon: 'icons/Icon-192.png',
+  });
+  state.lastNotified = now;
+  await cache.put(STATE, new Response(JSON.stringify(state)));
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      if (all.length) return all[0].focus();
+      return self.clients.openWindow(self.registration.scope);
+    })(),
+  );
+});

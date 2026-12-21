@@ -8,14 +8,16 @@ import '../domain/exercise.dart';
 import '../domain/exercise_settings.dart';
 import '../domain/plates.dart';
 import '../domain/training_mode.dart';
+import 'backup.dart';
 
 /// Everything the user entered, kept on this device (browser storage).
 class AppStore extends ChangeNotifier {
-  AppStore(this._prefs) {
+  AppStore(this._prefs, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now {
     _loadAll();
   }
 
-  static Future<AppStore> load() async => AppStore(await SharedPreferences.getInstance());
+  static Future<AppStore> load({DateTime Function()? clock}) async =>
+      AppStore(await SharedPreferences.getInstance(), clock: clock);
 
   static const _customKey = 'custom_exercises_v1';
   static const _settingsKey = 'exercise_settings_v1';
@@ -23,6 +25,21 @@ class AppStore extends ChangeNotifier {
   static const _bodyweightKey = 'bodyweight_kg_v1';
   static const _platesKey = 'plates_available_v1';
   static const _doneKey = 'workout_done_v1';
+  static const _lastExportKey = 'backup_last_export_v1';
+  static const _baselineKey = 'backup_baseline_v1';
+  static const _remindAppKey = 'backup_remind_app_v1';
+  static const _remindNotifyKey = 'backup_remind_notify_v1';
+  static const _notifiedKey = 'backup_last_notified_v1';
+
+  /// How often the user is reminded to back up.
+  static const reminderInterval = Duration(days: 7);
+
+  final DateTime Function() _clock;
+  DateTime? _lastExport;
+  late DateTime _baseline;
+  bool _remindInApp = false;
+  bool _remindNotify = false;
+  DateTime? _lastNotified;
 
   final SharedPreferences _prefs;
   List<Exercise> _custom = [];
@@ -97,6 +114,13 @@ class AppStore extends ChangeNotifier {
     } on FormatException {
       // Corrupt data: forget the ticks.
     }
+    _lastExport = DateTime.tryParse(_prefs.getString(_lastExportKey) ?? '');
+    _lastNotified = DateTime.tryParse(_prefs.getString(_notifiedKey) ?? '');
+    _remindInApp = _prefs.getBool(_remindAppKey) ?? false;
+    _remindNotify = _prefs.getBool(_remindNotifyKey) ?? false;
+    final baseline = DateTime.tryParse(_prefs.getString(_baselineKey) ?? '');
+    _baseline = baseline ?? _clock();
+    if (baseline == null) _prefs.setString(_baselineKey, _baseline.toIso8601String());
     final bw = _prefs.getDouble(_bodyweightKey);
     if (bw != null && bw >= 20 && bw <= 400) _bodyweightKg = bw;
     final m = _prefs.getInt(_modeKey);
@@ -202,4 +226,89 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
     await _prefs.setString(_customKey, jsonEncode(_custom.map((e) => e.toJson()).toList()));
   }
+
+  // ---- Backup ----
+
+  /// When a backup last went all the way through (null = never).
+  DateTime? get lastExport => _lastExport;
+
+  /// Where the 7 days are counted from while there was no backup yet: the first start.
+  DateTime get reminderBaseline => _baseline;
+  DateTime? get lastNotified => _lastNotified;
+  bool get remindInApp => _remindInApp;
+  bool get remindNotify => _remindNotify;
+
+  /// True once there is anything worth backing up.
+  bool get hasData => !_snapshot().isEmpty;
+
+  /// A backup is due when the last one (or the first start) is 7 days old and there is data.
+  bool get backupDue {
+    if (!hasData) return false;
+    return _clock().difference(_lastExport ?? _baseline) >= reminderInterval;
+  }
+
+  Backup _snapshot() => Backup(
+    settings: Map.of(_settings),
+    customExercises: List.of(_custom),
+    modeIndex: _modeChosen ? _modeIndex : null,
+    bodyweightKg: _bodyweightKg,
+    plates: List.of(_plates),
+    done: Map.of(_done),
+  );
+
+  /// The backup file's text for what is stored right now.
+  String exportJson() => _snapshot().encode(_clock());
+
+  /// Call only once the file really went through (see SaveOutcome).
+  Future<void> markExported() async {
+    _lastExport = _clock();
+    notifyListeners();
+    await _prefs.setString(_lastExportKey, _lastExport!.toIso8601String());
+  }
+
+  Future<void> markNotified() async {
+    _lastNotified = _clock();
+    await _prefs.setString(_notifiedKey, _lastNotified!.toIso8601String());
+  }
+
+  Future<void> setReminders({bool? inApp, bool? notify}) async {
+    if (inApp != null) _remindInApp = inApp;
+    if (notify != null) _remindNotify = notify;
+    notifyListeners();
+    await _prefs.setBool(_remindAppKey, _remindInApp);
+    await _prefs.setBool(_remindNotifyKey, _remindNotify);
+  }
+
+  /// Replaces everything the user entered with [backup]. Reminder settings stay.
+  Future<void> restore(Backup backup) async {
+    _settings
+      ..clear()
+      ..addAll(backup.settings);
+    _custom = List.of(backup.customExercises);
+    _done
+      ..clear()
+      ..addAll(backup.done);
+    _plates = List.of(backup.plates);
+    _bodyweightKg = backup.bodyweightKg;
+    _modeChosen = backup.modeIndex != null;
+    _modeIndex = backup.modeIndex ?? 2;
+    notifyListeners();
+    await _persistSettings();
+    await _persistCustom();
+    await _persistDone();
+    await _prefs.setStringList(_platesKey, _plates.map((e) => e.toString()).toList());
+    if (_bodyweightKg == null) {
+      await _prefs.remove(_bodyweightKey);
+    } else {
+      await _prefs.setDouble(_bodyweightKey, _bodyweightKg!);
+    }
+    if (backup.modeIndex == null) {
+      await _prefs.remove(_modeKey);
+    } else {
+      await _prefs.setInt(_modeKey, backup.modeIndex!);
+    }
+  }
+
+  Future<void> _persistSettings() =>
+      _prefs.setString(_settingsKey, jsonEncode({for (final e in _settings.entries) e.key: e.value.toJson()}));
 }
