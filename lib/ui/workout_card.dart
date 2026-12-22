@@ -7,7 +7,7 @@ import 'section_card.dart';
 ValueKey<String> tickKey(String title) => ValueKey('tick-$title');
 
 /// "Your workout": prep, warmups, rests and normal sets as a vertical timeline.
-/// Every step can be ticked off; ticked sets feed the weight shifted below.
+/// Only sets can be ticked off; they feed the weight shifted below.
 class WorkoutCard extends StatelessWidget {
   const WorkoutCard({
     super.key,
@@ -36,7 +36,9 @@ class WorkoutCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return SectionCard(
       title: 'Your workout',
-      trailing: done.isEmpty ? null : TextButton(onPressed: onReset, child: const Text('Reset ticks')),
+      trailing: !steps.any((s) => s.isSet && done.containsKey(s.id))
+          ? null
+          : TextButton(onPressed: onReset, child: const Text('Reset ticks')),
       children: [
         const Text(
           "Based on all your inputs, here's your workout for this exercise tailored to you. "
@@ -49,7 +51,7 @@ class WorkoutCard extends StatelessWidget {
         for (var i = 0; i < steps.length; i++)
           _TimelineRow(
             step: steps[i],
-            done: done.containsKey(steps[i].id),
+            done: steps[i].isSet && done.containsKey(steps[i].id),
             doneReps: done[steps[i].id] ?? 0,
             isFirst: i == 0,
             isLast: i == steps.length - 1,
@@ -152,19 +154,21 @@ class _TimelineRow extends StatelessWidget {
               ),
             ),
           ),
-          Align(
-            alignment: Alignment.topCenter,
-            child: Semantics(
-              label: step.title,
-              child: Checkbox(
-                key: tickKey(step.title),
-                value: done,
-                activeColor: accent,
-                checkColor: onAccent,
-                onChanged: (_) => onToggle(),
+          // Prep and rest are only instructions: nothing to tick.
+          if (step.isSet)
+            Align(
+              alignment: Alignment.topCenter,
+              child: Semantics(
+                label: step.title,
+                child: Checkbox(
+                  key: tickKey(step.title),
+                  value: done,
+                  activeColor: accent,
+                  checkColor: onAccent,
+                  onChanged: (_) => onToggle(),
+                ),
               ),
             ),
-          ),
         ],
       ),
     );

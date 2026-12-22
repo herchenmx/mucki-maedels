@@ -609,9 +609,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('How many reps did you do?'), findsNothing);
 
-    // Prep and rest steps can be ticked too, but only sets count towards the weight.
-    await tick(tester, 'Prep your equipment for warmup set #1');
-    expect(find.text('0 kg shifted'), findsOneWidget);
+    // Only sets have a tick box: prep and rest are just instructions.
+    expect(find.byKey(tickKey('Prep your equipment for warmup set #1')), findsNothing);
+    expect(find.byKey(tickKey('Rest before normal set #2')), findsNothing);
+    expect(find.byType(Checkbox), findsNWidgets(4)); // 1 warmup + 3 normal sets
 
     // A warmup set asks for the reps like a normal one.
     await tick(tester, 'Warmup set #1');
