@@ -17,6 +17,7 @@ class WorkoutStep {
     this.reps = 0,
     this.repMax,
     this.number = 0,
+    this.restSeconds = 0,
   });
 
   final String id;
@@ -42,6 +43,9 @@ class WorkoutStep {
 
   /// Position among the normal sets (1-based), 0 for everything else.
   final int number;
+
+  /// How long a rest step lasts; 0 for everything else.
+  final int restSeconds;
 
   bool get isSet => kind == StepKind.warmup || kind == StepKind.normal;
 }
@@ -121,7 +125,7 @@ List<WorkoutStep> buildWorkout({
   }
 
   final steps = <WorkoutStep>[];
-  void add(StepKind kind, String title, String detail, {double load = 0, int reps = 0, int? repMax, int number = 0}) => steps.add(
+  void add(StepKind kind, String title, String detail, {double load = 0, int reps = 0, int? repMax, int number = 0, int rest = 0}) => steps.add(
     WorkoutStep(
       id: 's${steps.length}',
       kind: kind,
@@ -131,6 +135,7 @@ List<WorkoutStep> buildWorkout({
       reps: reps,
       repMax: repMax,
       number: number,
+      restSeconds: rest,
     ),
   );
 
@@ -146,9 +151,9 @@ List<WorkoutStep> buildWorkout({
           : mode.restSeconds;
       final rest = 'Rest ${formatDuration(restSeconds)}';
       if (text == null) {
-        add(StepKind.rest, 'Rest before $label', rest);
+        add(StepKind.rest, 'Rest before $label', rest, rest: restSeconds);
       } else {
-        add(StepKind.rest, 'Rest & prep your equipment for $label', '$rest. $text');
+        add(StepKind.rest, 'Rest & prep your equipment for $label', '$rest. $text', rest: restSeconds);
       }
     }
     add(

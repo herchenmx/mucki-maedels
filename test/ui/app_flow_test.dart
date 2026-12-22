@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mucki_maedels/data/app_store.dart';
 import 'package:mucki_maedels/domain/training_mode.dart';
 import 'package:mucki_maedels/main.dart';
+import 'package:mucki_maedels/ui/rest_timer.dart';
 import 'package:mucki_maedels/ui/section_card.dart';
 import 'package:mucki_maedels/ui/workout_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -663,6 +664,54 @@ void main() {
     expect(find.text('0 kg shifted'), findsOneWidget);
     expect(find.text('Reset ticks'), findsNothing);
     expect(store.doneSteps('b-squat-olympic-barbell', 0), isEmpty);
+  });
+
+  testWidgets('ticking a set starts the rest countdown, which goes away when done', (tester) async {
+    var now = DateTime(2026, 12, 22, 10);
+    restClock = () => now;
+    addTearDown(() => restClock = DateTime.now);
+    Future<void> pass(int seconds) async {
+      now = now.add(Duration(seconds: seconds));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    Future<void> doSet(String title) async {
+      await tick(tester, title);
+      await tester.enterText(find.byType(TextField).last, '10');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+    }
+
+    await pumpApp(tester, {
+      'training_mode_v1': 2, // 1:30 rest, warmups 1 min
+      'exercise_settings_v1': '{"b-squat-olympic-barbell":{"oneRmKg":100,"baseKg":20}}',
+    });
+    await openExercise(tester, 'squat', 'Squat', 'Olympic barbell');
+    expect(find.byKey(restTimerKey), findsNothing);
+
+    await doSet('Warmup set #1');
+    expect(find.text('Rest 1:00'), findsOneWidget);
+    expect(tester.getCenter(find.byKey(restTimerKey)).dx, 400); // top centre
+    expect(tester.getCenter(find.byKey(restTimerKey)).dy, lessThan(80));
+    await pass(59);
+    expect(find.text('Rest 0:01'), findsOneWidget);
+    await pass(2);
+    expect(find.byKey(restTimerKey), findsNothing);
+
+    await doSet('Normal set #1 of 4');
+    expect(find.text('Rest 1:30'), findsOneWidget);
+    await tick(tester, 'Normal set #1 of 4'); // unticking cancels it
+    expect(find.byKey(restTimerKey), findsNothing);
+
+    await doSet('Normal set #4 of 4'); // nothing comes after the last set
+    expect(find.byKey(restTimerKey), findsNothing);
+  });
+
+  testWidgets('list subline: muscle group first, then equipment', (tester) async {
+    await pumpApp(tester);
+    expect(find.text('Quadriceps · Barbell'), findsWidgets); // front squat, trap-bar deadlift
+    expect(find.text('Barbell · Quadriceps'), findsNothing);
   });
 
   testWidgets('ticking the last set scrolls on to the results', (tester) async {

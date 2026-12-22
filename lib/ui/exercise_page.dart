@@ -20,6 +20,7 @@ import 'exercise_form_page.dart';
 import 'info_button.dart';
 import 'max_sheet.dart';
 import 'reps_sheet.dart';
+import 'rest_timer.dart';
 import 'section_card.dart';
 import 'workout_card.dart';
 import 'working_sheet.dart';
@@ -37,6 +38,9 @@ class ExercisePage extends StatefulWidget {
 class _ExercisePageState extends State<ExercisePage> {
   /// Where the page scrolls to once every set is ticked.
   final _resultsKey = GlobalKey();
+
+  /// The running rest: which set started it and when it is over.
+  ({String stepId, DateTime endsAt})? _rest;
 
   AppStore get store => widget.store;
   String get exerciseId => widget.exerciseId;
@@ -89,7 +93,17 @@ class _ExercisePageState extends State<ExercisePage> {
       reps = entered;
     }
     await store.toggleStep(exerciseId, sig, step.id, reps: reps);
-    if (isDone || !step.isSet) return;
+    if (!mounted || !step.isSet) return;
+    if (isDone) {
+      if (_rest?.stepId == step.id) setState(() => _rest = null);
+      return;
+    }
+    // The rest that follows this set on the timeline; none after the last one.
+    final next = steps.indexOf(step) + 1;
+    final seconds = next < steps.length ? steps[next].restSeconds : 0;
+    setState(() {
+      _rest = seconds > 0 ? (stepId: step.id, endsAt: restClock().add(Duration(seconds: seconds))) : null;
+    });
     final done = store.doneSteps(exerciseId, sig);
     if (steps.any((x) => x.isSet && !done.containsKey(x.id))) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -218,116 +232,138 @@ class _ExercisePageState extends State<ExercisePage> {
         final doneSets = steps.where((x) => x.isSet && done.containsKey(x.id)).toList();
 
         return Scaffold(
-          body: SafeArea(
-            bottom: false,
-            child: CenteredBody(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      // The right gap leaves room for the floating feedback button.
-                      padding: const EdgeInsets.fromLTRB(8, 8, 64, 16),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              ex.name,
-                              style: Theme.of(context).textTheme.displaySmall?.copyWith(height: 1.05),
-                            ),
+          body: Stack(
+            children: [
+              SafeArea(
+                bottom: false,
+                child: CenteredBody(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          // The right gap leaves room for the floating feedback button.
+                          padding: const EdgeInsets.fromLTRB(8, 8, 64, 16),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  ex.name,
+                                  style: Theme.of(context).textTheme.displaySmall?.copyWith(height: 1.05),
+                                ),
+                              ),
+                              if (ex.isCustom)
+                                PopupMenuButton<String>(
+                                  onSelected: (v) => v == 'edit' ? _edit(context, ex) : _delete(context, ex),
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(value: 'edit', child: Text('Edit')),
+                                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                                  ],
+                                ),
+                            ],
                           ),
-                          if (ex.isCustom)
-                            PopupMenuButton<String>(
-                              onSelected: (v) => v == 'edit' ? _edit(context, ex) : _delete(context, ex),
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(value: 'edit', child: Text('Edit')),
-                                PopupMenuItem(value: 'delete', child: Text('Delete')),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ),
-                    _IntroCard(
-                      hasMax: oneRm != null,
-                      modeChosen: store.modeChosenFor(ex.id),
-                      baseSet: ex.equipment.hasBase ? base != null : null,
-                      platesChosen: plateSet != null ? store.platesChosen : null,
-                    ),
-                    const SizedBox(height: 12),
-                    _MaxCard(
-                      settings: s,
-                      perDumbbell: ex.equipment == Equipment.dumbbell,
-                      bodyweightKg: store.bodyweightKg,
-                      onEdit: () => _editMax(context, ex, s, base),
-                      onGuess: () => _editMax(context, ex, s, base, MaxMethod.guess),
-                    ),
-                    const SizedBox(height: 12),
-                    _ModeCard(
-                      index: store.modeIndexFor(ex.id),
-                  chosen: store.modeChosenFor(ex.id),
-                  onMode: (i) => store.setMode(ex.id, i),
-                      mode: mode,
-                      customised: s.isCustomised,
-                      onCustomise: () => _customise(context, ex, s),
-                    ),
-                    if (ex.equipment.hasBase) ...[
-                      const SizedBox(height: 12),
-                      _BaseCard(baseKg: base, onEdit: () => _editBase(context, ex, s, base)),
-                    ],
-                    if (plateSet != null) ...[
-                      const SizedBox(height: 12),
-                      _PlatesCard(selected: store.plates, onChanged: store.setPlates),
-                    ],
-                    if (base == null || platesMissing) ...[
-                      const SizedBox(height: 12),
-                      _BlockedCard(
-                        baseMissing: base == null,
-                        platesMissing: platesMissing,
-                        onSetBase: () => _editBase(context, ex, s, base),
-                      ),
-                    ] else if (working != null) ...[
-                      const SizedBox(height: 12),
-                      WorkoutCard(
-                        steps: steps,
-                        done: done,
-                        target: _WorkingHero(
-                          exercise: ex,
-                          mode: mode,
-                          workingKg: working,
-                          baseKg: base,
-                          plateSet: plateSet,
-                          customised: s.isCustomised,
-                          isOwn: ownKg != null,
-                          onEdit: () => _editWorking(context, ex, s, calculated!, working),
                         ),
-                        note: warmups.isNotEmpty
-                            ? null
-                            : ex.muscle.skipsWarmup
-                            ? 'No warmups for ${ex.muscle.label.toLowerCase()}.'
-                            : 'Light enough to go straight into your normal sets.',
-                        onToggle: (step) => _toggleStep(context, sig, steps, step, done.containsKey(step.id)),
-                        onReset: () => store.resetWorkout(ex.id),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    _StrengthCard(
-                      key: _resultsKey,
-                      exercise: ex,
-                      oneRmKg: oneRm,
-                      levelGuess: s.levelGuess,
-                      baseKg: base,
-                      bodyweightKg: store.bodyweightKg,
-                      onEditBodyweight: () => _editBodyweight(context),
-                      shiftedKg: steps.isEmpty ? null : doneSets.fold<double>(0, (a, x) => a + x.volumeKg(done[x.id]!)),
-                      setsDone: doneSets.length,
-                      setsTotal: steps.where((x) => x.isSet).length,
-                      bothDumbbells: ex.equipment == Equipment.dumbbell,
+                        _IntroCard(
+                          hasMax: oneRm != null,
+                          modeChosen: store.modeChosenFor(ex.id),
+                          baseSet: ex.equipment.hasBase ? base != null : null,
+                          platesChosen: plateSet != null ? store.platesChosen : null,
+                        ),
+                        const SizedBox(height: 12),
+                        _MaxCard(
+                          settings: s,
+                          perDumbbell: ex.equipment == Equipment.dumbbell,
+                          bodyweightKg: store.bodyweightKg,
+                          onEdit: () => _editMax(context, ex, s, base),
+                          onGuess: () => _editMax(context, ex, s, base, MaxMethod.guess),
+                        ),
+                        const SizedBox(height: 12),
+                        _ModeCard(
+                          index: store.modeIndexFor(ex.id),
+                          chosen: store.modeChosenFor(ex.id),
+                          onMode: (i) => store.setMode(ex.id, i),
+                          mode: mode,
+                          customised: s.isCustomised,
+                          onCustomise: () => _customise(context, ex, s),
+                        ),
+                        if (ex.equipment.hasBase) ...[
+                          const SizedBox(height: 12),
+                          _BaseCard(baseKg: base, onEdit: () => _editBase(context, ex, s, base)),
+                        ],
+                        if (plateSet != null) ...[
+                          const SizedBox(height: 12),
+                          _PlatesCard(selected: store.plates, onChanged: store.setPlates),
+                        ],
+                        if (base == null || platesMissing) ...[
+                          const SizedBox(height: 12),
+                          _BlockedCard(
+                            baseMissing: base == null,
+                            platesMissing: platesMissing,
+                            onSetBase: () => _editBase(context, ex, s, base),
+                          ),
+                        ] else if (working != null) ...[
+                          const SizedBox(height: 12),
+                          WorkoutCard(
+                            steps: steps,
+                            done: done,
+                            target: _WorkingHero(
+                              exercise: ex,
+                              mode: mode,
+                              workingKg: working,
+                              baseKg: base,
+                              plateSet: plateSet,
+                              customised: s.isCustomised,
+                              isOwn: ownKg != null,
+                              onEdit: () => _editWorking(context, ex, s, calculated!, working),
+                            ),
+                            note: warmups.isNotEmpty
+                                ? null
+                                : ex.muscle.skipsWarmup
+                                ? 'No warmups for ${ex.muscle.label.toLowerCase()}.'
+                                : 'Light enough to go straight into your normal sets.',
+                            onToggle: (step) => _toggleStep(context, sig, steps, step, done.containsKey(step.id)),
+                            onReset: () {
+                              setState(() => _rest = null);
+                              store.resetWorkout(ex.id);
+                            },
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        _StrengthCard(
+                          key: _resultsKey,
+                          exercise: ex,
+                          oneRmKg: oneRm,
+                          levelGuess: s.levelGuess,
+                          baseKg: base,
+                          bodyweightKg: store.bodyweightKg,
+                          onEditBodyweight: () => _editBodyweight(context),
+                          shiftedKg: steps.isEmpty
+                              ? null
+                              : doneSets.fold<double>(0, (a, x) => a + x.volumeKg(done[x.id]!)),
+                          setsDone: doneSets.length,
+                          setsTotal: steps.where((x) => x.isSet).length,
+                          bothDumbbells: ex.equipment == Equipment.dumbbell,
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+              if (_rest case final rest?)
+                Positioned(
+                  top: MediaQuery.paddingOf(context).top + 16,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: RestTimer(
+                      key: ValueKey(rest.endsAt),
+                      endsAt: rest.endsAt,
+                      onDone: () => setState(() => _rest = null),
+                    ),
+                  ),
+                ),
+            ],
           ),
         );
       },

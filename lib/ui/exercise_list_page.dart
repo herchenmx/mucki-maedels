@@ -153,7 +153,7 @@ class _ExerciseListPageState extends State<ExerciseListPage> {
 
   Widget _exerciseRow(Exercise e) => _nameRow(
         e.name,
-        '${e.equipment.label} · ${e.muscle.label}',
+        '${e.muscle.label} · ${e.equipment.label}',
         onTap: () => _open(e),
         trailing: _oneRmLabel(e),
       );
