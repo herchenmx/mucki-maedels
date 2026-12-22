@@ -17,19 +17,29 @@ import 'bodyweight_sheet.dart';
 import 'customise_sheet.dart';
 import 'centered_body.dart';
 import 'exercise_form_page.dart';
-import 'level_guess_sheet.dart';
+import 'info_button.dart';
 import 'max_sheet.dart';
 import 'reps_sheet.dart';
-import 'round_back_button.dart';
 import 'section_card.dart';
 import 'workout_card.dart';
 import 'working_sheet.dart';
 
-class ExercisePage extends StatelessWidget {
+class ExercisePage extends StatefulWidget {
   const ExercisePage({super.key, required this.store, required this.exerciseId});
 
   final AppStore store;
   final String exerciseId;
+
+  @override
+  State<ExercisePage> createState() => _ExercisePageState();
+}
+
+class _ExercisePageState extends State<ExercisePage> {
+  /// Where the page scrolls to once every set is ticked.
+  final _resultsKey = GlobalKey();
+
+  AppStore get store => widget.store;
+  String get exerciseId => widget.exerciseId;
 
   Exercise? _find() {
     for (final e in store.allExercises) {
@@ -38,23 +48,24 @@ class ExercisePage extends StatelessWidget {
     return null;
   }
 
-  Future<void> _editMax(BuildContext context, Exercise ex, ExerciseSettings s) async {
-    final updated = await showMaxSheet(context, current: s, perDumbbell: ex.equipment == Equipment.dumbbell);
-    if (updated != null) await store.saveSettings(ex.id, updated);
-  }
-
-  /// "I don't know": estimate the max from bodyweight and the level the user picks.
-  Future<void> _guessMax(BuildContext context, Exercise ex, ExerciseSettings s, double? base) async {
-    final guess = await showLevelGuessSheet(
+  Future<void> _editMax(
+    BuildContext context,
+    Exercise ex,
+    ExerciseSettings s,
+    double? base, [
+    MaxMethod? method,
+  ]) async {
+    final result = await showMaxSheet(
       context,
       exercise: ex,
+      current: s,
       baseKg: base,
       bodyweightKg: store.bodyweightKg,
-      initialLevel: s.levelGuess,
+      method: method,
     );
-    if (guess == null) return;
-    await store.setBodyweight(guess.bodyweightKg);
-    await store.saveSettings(ex.id, s.withLevelGuess(guess.oneRmKg, guess.level));
+    if (result == null) return;
+    if (result.bodyweightKg != null) await store.setBodyweight(result.bodyweightKg!);
+    await store.saveSettings(ex.id, result.settings);
   }
 
   Future<void> _editBase(BuildContext context, Exercise ex, ExerciseSettings s, double? base) async {
@@ -62,15 +73,35 @@ class ExercisePage extends StatelessWidget {
     if (updated != null) await store.saveSettings(ex.id, s.withBase(updated));
   }
 
-  /// Ticking a normal set asks how many reps were done; unticking just clears it.
-  Future<void> _toggleStep(BuildContext context, String exId, int sig, WorkoutStep step, bool isDone) async {
-    if (isDone || !step.asksReps) return store.toggleStep(exId, sig, step.id);
-    final reps = await showRepsSheet(context, repMin: step.reps, repMax: step.repMax ?? step.reps);
-    if (reps != null) await store.toggleStep(exId, sig, step.id, reps: reps);
+  /// Ticking a set asks how many reps were done; unticking just clears it.
+  /// Ticking the last open set moves on to the results.
+  Future<void> _toggleStep(
+    BuildContext context,
+    int sig,
+    List<WorkoutStep> steps,
+    WorkoutStep step,
+    bool isDone,
+  ) async {
+    var reps = 0;
+    if (!isDone && step.asksReps) {
+      final entered = await showRepsSheet(context, repMin: step.reps, repMax: step.repMax ?? step.reps);
+      if (entered == null) return;
+      reps = entered;
+    }
+    await store.toggleStep(exerciseId, sig, step.id, reps: reps);
+    if (isDone || !step.isSet) return;
+    final done = store.doneSteps(exerciseId, sig);
+    if (steps.any((x) => x.isSet && !done.containsKey(x.id))) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final results = _resultsKey.currentContext;
+      if (results != null && results.mounted) {
+        Scrollable.ensureVisible(results, duration: const Duration(milliseconds: 600), curve: Curves.easeInOut);
+      }
+    });
   }
 
   Future<void> _customise(BuildContext context, Exercise ex, ExerciseSettings s) async {
-    final tweaks = await showCustomiseSheet(context, base: store.baseMode, current: store.modeFor(ex.id));
+    final tweaks = await showCustomiseSheet(context, base: store.baseModeFor(ex.id), current: store.modeFor(ex.id));
     if (tweaks != null) await store.saveSettings(ex.id, s.withTweaks(tweaks));
   }
 
@@ -187,105 +218,115 @@ class ExercisePage extends StatelessWidget {
         final doneSets = steps.where((x) => x.isSet && done.containsKey(x.id)).toList();
 
         return Scaffold(
-          appBar: AppBar(
-            toolbarHeight: 72,
-            leadingWidth: 72,
-            leading: const RoundBackButton(),
-            actions: [
-              if (ex.isCustom)
-                PopupMenuButton<String>(
-                  onSelected: (v) => v == 'edit' ? _edit(context, ex) : _delete(context, ex),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Edit')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+          body: SafeArea(
+            bottom: false,
+            child: CenteredBody(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      // The right gap leaves room for the floating feedback button.
+                      padding: const EdgeInsets.fromLTRB(8, 8, 64, 16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              ex.name,
+                              style: Theme.of(context).textTheme.displaySmall?.copyWith(height: 1.05),
+                            ),
+                          ),
+                          if (ex.isCustom)
+                            PopupMenuButton<String>(
+                              onSelected: (v) => v == 'edit' ? _edit(context, ex) : _delete(context, ex),
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(value: 'edit', child: Text('Edit')),
+                                PopupMenuItem(value: 'delete', child: Text('Delete')),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                    _IntroCard(
+                      hasMax: oneRm != null,
+                      modeChosen: store.modeChosenFor(ex.id),
+                      baseSet: ex.equipment.hasBase ? base != null : null,
+                      platesChosen: plateSet != null ? store.platesChosen : null,
+                    ),
+                    const SizedBox(height: 12),
+                    _MaxCard(
+                      settings: s,
+                      perDumbbell: ex.equipment == Equipment.dumbbell,
+                      bodyweightKg: store.bodyweightKg,
+                      onEdit: () => _editMax(context, ex, s, base),
+                      onGuess: () => _editMax(context, ex, s, base, MaxMethod.guess),
+                    ),
+                    const SizedBox(height: 12),
+                    _ModeCard(
+                      index: store.modeIndexFor(ex.id),
+                  chosen: store.modeChosenFor(ex.id),
+                  onMode: (i) => store.setMode(ex.id, i),
+                      mode: mode,
+                      customised: s.isCustomised,
+                      onCustomise: () => _customise(context, ex, s),
+                    ),
+                    if (ex.equipment.hasBase) ...[
+                      const SizedBox(height: 12),
+                      _BaseCard(baseKg: base, onEdit: () => _editBase(context, ex, s, base)),
+                    ],
+                    if (plateSet != null) ...[
+                      const SizedBox(height: 12),
+                      _PlatesCard(selected: store.plates, onChanged: store.setPlates),
+                    ],
+                    if (base == null || platesMissing) ...[
+                      const SizedBox(height: 12),
+                      _BlockedCard(
+                        baseMissing: base == null,
+                        platesMissing: platesMissing,
+                        onSetBase: () => _editBase(context, ex, s, base),
+                      ),
+                    ] else if (working != null) ...[
+                      const SizedBox(height: 12),
+                      WorkoutCard(
+                        steps: steps,
+                        done: done,
+                        target: _WorkingHero(
+                          exercise: ex,
+                          mode: mode,
+                          workingKg: working,
+                          baseKg: base,
+                          plateSet: plateSet,
+                          customised: s.isCustomised,
+                          isOwn: ownKg != null,
+                          onEdit: () => _editWorking(context, ex, s, calculated!, working),
+                        ),
+                        note: warmups.isNotEmpty
+                            ? null
+                            : ex.muscle.skipsWarmup
+                            ? 'No warmups for ${ex.muscle.label.toLowerCase()}.'
+                            : 'Light enough to go straight into your normal sets.',
+                        onToggle: (step) => _toggleStep(context, sig, steps, step, done.containsKey(step.id)),
+                        onReset: () => store.resetWorkout(ex.id),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    _StrengthCard(
+                      key: _resultsKey,
+                      exercise: ex,
+                      oneRmKg: oneRm,
+                      levelGuess: s.levelGuess,
+                      baseKg: base,
+                      bodyweightKg: store.bodyweightKg,
+                      onEditBodyweight: () => _editBodyweight(context),
+                      shiftedKg: steps.isEmpty ? null : doneSets.fold<double>(0, (a, x) => a + x.volumeKg(done[x.id]!)),
+                      setsDone: doneSets.length,
+                      setsTotal: steps.where((x) => x.isSet).length,
+                      bothDumbbells: ex.equipment == Equipment.dumbbell,
+                    ),
                   ],
                 ),
-              const SizedBox(width: 64), // room for the floating feedback button
-            ],
-          ),
-          body: CenteredBody(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
-                  child: Text(ex.name, style: Theme.of(context).textTheme.displaySmall?.copyWith(height: 1.05)),
-                ),
-                _IntroCard(
-                  hasMax: oneRm != null,
-                  modeChosen: store.modeChosen,
-                  baseSet: ex.equipment.hasBase ? base != null : null,
-                  platesChosen: plateSet != null ? store.platesChosen : null,
-                ),
-                const SizedBox(height: 12),
-                _MaxCard(
-                  settings: s,
-                  perDumbbell: ex.equipment == Equipment.dumbbell,
-                  bodyweightKg: store.bodyweightKg,
-                  onEdit: () => _editMax(context, ex, s),
-                  onGuess: () => _guessMax(context, ex, s, base),
-                ),
-                const SizedBox(height: 12),
-                _ModeCard(
-                  store: store,
-                  mode: mode,
-                  customised: s.isCustomised,
-                  onCustomise: () => _customise(context, ex, s),
-                ),
-                if (ex.equipment.hasBase) ...[
-                  const SizedBox(height: 12),
-                  _BaseCard(baseKg: base, onEdit: () => _editBase(context, ex, s, base)),
-                ],
-                if (plateSet != null) ...[
-                  const SizedBox(height: 12),
-                  _PlatesCard(selected: store.plates, onChanged: store.setPlates),
-                ],
-                if (base == null || platesMissing) ...[
-                  const SizedBox(height: 12),
-                  _BlockedCard(
-                    baseMissing: base == null,
-                    platesMissing: platesMissing,
-                    onSetBase: () => _editBase(context, ex, s, base),
-                  ),
-                ] else if (working != null) ...[
-                  const SizedBox(height: 12),
-                  _WorkingHero(
-                    exercise: ex,
-                    mode: mode,
-                    workingKg: working,
-                    baseKg: base,
-                    plateSet: plateSet,
-                    customised: s.isCustomised,
-                    isOwn: ownKg != null,
-                    onEdit: () => _editWorking(context, ex, s, calculated!, working),
-                  ),
-                  const SizedBox(height: 12),
-                  WorkoutCard(
-                    steps: steps,
-                    done: done,
-                    note: warmups.isNotEmpty
-                        ? null
-                        : ex.muscle.skipsWarmup
-                        ? 'No warmups for ${ex.muscle.label.toLowerCase()}.'
-                        : 'Light enough to go straight into your normal sets.',
-                    onToggle: (step) => _toggleStep(context, ex.id, sig, step, done.containsKey(step.id)),
-                    onReset: () => store.resetWorkout(ex.id),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                _StrengthCard(
-                  exercise: ex,
-                  oneRmKg: oneRm,
-                  levelGuess: s.levelGuess,
-                  baseKg: base,
-                  bodyweightKg: store.bodyweightKg,
-                  onEditBodyweight: () => _editBodyweight(context),
-                  shiftedKg: steps.isEmpty ? null : doneSets.fold<double>(0, (a, x) => a + x.volumeKg(done[x.id]!)),
-                  setsDone: doneSets.length,
-                  setsTotal: steps.where((x) => x.isSet).length,
-                  bothDumbbells: ex.equipment == Equipment.dumbbell,
-                ),
-              ],
+              ),
             ),
           ),
         );
@@ -318,108 +359,79 @@ class _IntroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final emphasis = TextStyle(fontStyle: FontStyle.italic, fontWeight: FontWeight.w700);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              "To give you guidance on the number of warmup sets and how to do weight progression that's "
-              'fully tailored to you, and to save you all that plates math, we need the following information:',
-            ),
-            const SizedBox(height: 14),
-            _ChecklistItem(
-              done: hasMax,
-              lead: 'Your 1 rep max',
-              rest: [
-                const TextSpan(text: " (or the heaviest you've shifted) for "),
-                TextSpan(text: 'this exercise', style: emphasis),
-                const TextSpan(text: ". Don't worry if you don't know, we can guide you through this too."),
-              ],
-            ),
-            _ChecklistItem(
-              done: modeChosen,
-              lead: 'Your training mode',
-              rest: const [
-                TextSpan(
-                  text:
-                      ': this influences the structure of your exercise (number of warmup sets, how the weight '
-                      'progresses per warmup set, how many reps for each warmup and normal set, how many normal '
-                      'sets, and how much rest you should give your body between sets).',
-                ),
-              ],
-            ),
-            if (baseSet != null)
-              _ChecklistItem(
-                done: baseSet!,
-                lead: "Your equipment's base weight",
-                rest: const [
-                  TextSpan(
-                    text:
-                        ': virtually all equipment comes with some base resistance that you lift along with '
-                        "everything else. This should be factored in! Don't cheat yourself out of counting it.",
-                  ),
-                ],
-              ),
-            if (platesChosen != null)
-              _ChecklistItem(
-                done: platesChosen!,
-                lead: 'Your available plates',
-                rest: const [
-                  TextSpan(
-                    text:
-                        ': this is where we save you all the plates magic and tell you exactly what to put on '
-                        'your equipment, so you can focus on training.',
-                  ),
-                ],
-              ),
-            const SizedBox(height: 6),
-            const Text('Each section below asks for exactly this input. All numbers are stored on your device only!'),
-          ],
+    return SectionCard(
+      title: 'Setting things up',
+      children: [
+        const Text(
+          "To give you guidance on the number of warmup sets and how to do weight progression that's "
+          'fully tailored to you, and to save you all that plates math, we need the following information:',
         ),
-      ),
+        const SizedBox(height: 10),
+        _ChecklistItem(
+          done: hasMax,
+          label: 'Your 1 rep max',
+          info:
+              "Your 1 rep max (or the heaviest you've shifted) for this exercise. Don't worry if you don't "
+              'know, we can guide you through this too.',
+        ),
+        _ChecklistItem(
+          done: modeChosen,
+          label: 'Your training mode',
+          info:
+              'This influences the structure of your exercise: number of warmup sets, how the weight '
+              'progresses per warmup set, how many reps for each warmup and normal set, how many normal '
+              'sets, and how much rest you should give your body between sets.',
+        ),
+        if (baseSet != null)
+          _ChecklistItem(
+            done: baseSet!,
+            label: "Your equipment's base weight",
+            info:
+                'Virtually all equipment comes with some base resistance that you lift along with '
+                "everything else. This should be factored in! Don't cheat yourself out of counting it.",
+          ),
+        if (platesChosen != null)
+          _ChecklistItem(
+            done: platesChosen!,
+            label: 'Your available plates',
+            info:
+                'This is where we save you all the plates magic and tell you exactly what to put on '
+                'your equipment, so you can focus on training.',
+          ),
+        const SizedBox(height: 6),
+        const Text('Each section below asks for exactly this input. All numbers are stored on your device only!'),
+      ],
     );
   }
 }
 
-/// One line of the checklist: a tick, plain until the input is done, accent colour after.
+/// One line of the checklist: a tick (plain until the input is done, accent
+/// colour after), what is needed, and an (i) with the explanation.
 class _ChecklistItem extends StatelessWidget {
-  const _ChecklistItem({required this.done, required this.lead, required this.rest});
+  const _ChecklistItem({required this.done, required this.label, required this.info});
 
   final bool done;
-  final String lead;
-  final List<InlineSpan> rest;
+  final String label;
+  final String info;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final color = done ? scheme.primary : scheme.onSurface;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2, right: 10),
-            child: Icon(Icons.check, size: 20, color: color),
+    return Row(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 10),
+          child: Icon(Icons.check, size: 20, color: color),
+        ),
+        Flexible(
+          child: Text(
+            label,
+            style: TextStyle(fontWeight: FontWeight.w700, color: color),
           ),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: lead,
-                    style: TextStyle(fontWeight: FontWeight.w700, color: color),
-                  ),
-                  ...rest,
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+        InfoButton(title: label, paragraphs: [info]),
+      ],
     );
   }
 }
@@ -470,11 +482,6 @@ class _MaxCard extends StatelessWidget {
                 : '1RM',
             style: helperStyle(context),
           ),
-          if (guess != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(onPressed: onGuess, child: const Text('Change my guess')),
-            ),
         ],
       ],
     );
@@ -483,6 +490,7 @@ class _MaxCard extends StatelessWidget {
 
 class _StrengthCard extends StatelessWidget {
   const _StrengthCard({
+    super.key,
     required this.exercise,
     required this.oneRmKg,
     required this.levelGuess,
@@ -571,9 +579,13 @@ class _StrengthCard extends StatelessWidget {
     }
 
     return SectionCard(
-      title: 'Your strength level',
+      title: 'Your results',
       trailing: oneRmKg != null && levelGuess == null && base != null && bw != null
-          ? EditButton(onPressed: onEditBodyweight, label: 'Bodyweight')
+          ? TextButton.icon(
+              onPressed: onEditBodyweight,
+              icon: const Icon(Icons.edit, size: 18),
+              label: const Text('Bodyweight'),
+            )
           : null,
       children: [
         if (shiftedKg != null) ...[
@@ -582,7 +594,7 @@ class _StrengthCard extends StatelessWidget {
             setsDone == 0
                 ? 'Tick off your sets in the workout above to count the weight you move.'
                 : '$setsDone of $setsTotal sets done. Everything you lift counts, equipment base weight '
-                      '${bothDumbbells ? 'and both dumbbells ' : ''}included; normal sets count the reps you entered.',
+                      '${bothDumbbells ? 'and both dumbbells ' : ''}included, with the reps you entered.',
             style: helperStyle(context),
           ),
           const SizedBox(height: 16),
@@ -709,11 +721,7 @@ class _PlatesCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
         ],
-        Text(
-          'Tap the sizes you have. The same plates are used for every barbell, Smith and '
-          'plate-loaded exercise, one of each on each side.',
-          style: missing ? null : helperStyle(context),
-        ),
+        Text('Tap the sizes you have.', style: missing ? null : helperStyle(context)),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,
@@ -732,9 +740,18 @@ class _PlatesCard extends StatelessWidget {
 }
 
 class _ModeCard extends StatelessWidget {
-  const _ModeCard({required this.store, required this.mode, required this.customised, required this.onCustomise});
+  const _ModeCard({
+    required this.index,
+    required this.chosen,
+    required this.onMode,
+    required this.mode,
+    required this.customised,
+    required this.onCustomise,
+  });
 
-  final AppStore store;
+  final int index;
+  final bool chosen;
+  final ValueChanged<int> onMode;
   final bool customised;
   final VoidCallback onCustomise;
   final TrainingMode mode;
@@ -748,13 +765,13 @@ class _ModeCard extends StatelessWidget {
         const SizedBox(height: 4),
         Text(mode.goal),
         Slider(
-          value: store.modeIndex.toDouble(),
+          value: index.toDouble(),
           min: 0,
           max: (trainingModes.length - 1).toDouble(),
           divisions: trainingModes.length - 1,
           label: mode.name,
           semanticFormatterCallback: (v) => trainingModes[v.round()].name,
-          onChanged: (v) => store.setMode(v.round()),
+          onChanged: (v) => onMode(v.round()),
         ),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -763,7 +780,12 @@ class _ModeCard extends StatelessWidget {
             Text('Lightest', style: helperStyle(context)),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
+        Text(
+          'Your sets, reps and rest',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
         Text('${mode.sets} sets · ${mode.repsLabel} · ${mode.percentLabel} · ${mode.restLabel}'),
         if (customised) Text('Some of these are your own numbers.', style: helperStyle(context)),
         const SizedBox(height: 8),
@@ -774,9 +796,9 @@ class _ModeCard extends StatelessWidget {
             child: Text(customised ? 'Change my numbers' : 'Customise sets, reps and rest'),
           ),
         ),
-        if (!store.modeChosen) ...[
+        if (!chosen) ...[
           const SizedBox(height: 12),
-          FilledButton.tonal(onPressed: () => store.setMode(store.modeIndex), child: Text('Keep ${mode.name}')),
+          FilledButton.tonal(onPressed: () => onMode(index), child: Text('Keep ${mode.name}')),
         ],
       ],
     );
@@ -816,8 +838,9 @@ class _WorkingHero extends StatelessWidget {
       baseKg: baseKg,
       platesText: _platesText(plateSet, workingKg, baseKg),
     );
-    return Card(
-      color: theme.colorScheme.primaryContainer,
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(color: theme.colorScheme.primaryContainer, borderRadius: BorderRadius.circular(20)),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

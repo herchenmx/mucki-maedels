@@ -42,7 +42,7 @@ void main() {
   test('settings and mode persist', () async {
     final store = await freshStore();
     await store.saveSettings('b-squat-olympic-barbell', const ExerciseSettings().withHeavySet(50, 6));
-    await store.setMode(0);
+    await store.setMode('b-squat-olympic-barbell', 0);
 
     final reloaded = AppStore(await SharedPreferences.getInstance());
     final s = reloaded.settingsFor('b-squat-olympic-barbell');
@@ -50,7 +50,25 @@ void main() {
     expect(s.isEstimated, isTrue);
     expect(s.heavyWeightKg, 50);
     expect(s.heavyReps, 6);
-    expect(reloaded.modeIndex, 0);
+    expect(reloaded.modeIndexFor('b-squat-olympic-barbell'), 0);
+    expect(reloaded.settingsFor('b-squat-olympic-barbell').oneRmKg, isNotNull); // picking a mode keeps the rest
+  });
+
+  test('each exercise has its own mode', () async {
+    final store = await freshStore();
+    await store.setMode('b-front-squat', 4);
+    expect(store.modeIndexFor('b-front-squat'), 4);
+    expect(store.modeChosenFor('b-front-squat'), isTrue);
+    expect(store.modeIndexFor('b-squat-olympic-barbell'), 2);
+    expect(store.modeChosenFor('b-squat-olympic-barbell'), isFalse);
+  });
+
+  test('the app-wide mode of earlier versions stays the default', () async {
+    final store = await freshStore({'training_mode_v1': 0});
+    expect(store.modeIndexFor('b-front-squat'), 0);
+    expect(store.modeChosenFor('b-front-squat'), isTrue);
+    await store.setMode('b-front-squat', 4);
+    expect(store.modeIndexFor('b-squat-olympic-barbell'), 0);
   });
 
   test('deleting a custom exercise also drops its settings', () async {
@@ -98,7 +116,7 @@ void main() {
       'bodyweight_kg_v1': 5.0,
     });
     expect(store.customExercises, isEmpty);
-    expect(store.modeIndex, 2);
+    expect(store.modeIndexFor('b-squat-olympic-barbell'), 2);
     expect(store.bodyweightKg, isNull);
   });
 

@@ -54,11 +54,13 @@ class AppStore extends ChangeNotifier {
 
   List<Exercise> get customExercises => List.unmodifiable(_custom);
   List<Exercise> get allExercises => [...builtInExercises, ..._custom];
-  int get modeIndex => _modeIndex;
+  /// Every exercise has its own mode. An exercise without one shows the default:
+  /// Bodybuilding, or the app-wide choice saved by earlier versions of the app.
+  int modeIndexFor(String exerciseId) => settingsFor(exerciseId).modeIndex ?? _modeIndex;
 
-  /// True once the user picked a mode themselves (there is a default that is
-  /// shown before that). Used to tick off the checklist on exercise pages.
-  bool get modeChosen => _modeChosen;
+  /// True once the user picked a mode for this exercise (or app-wide, in an
+  /// earlier version). Used to tick off the checklist on its page.
+  bool modeChosenFor(String exerciseId) => settingsFor(exerciseId).modeIndex != null || _modeChosen;
 
   /// No plates are assumed: until the user ticks at least one size, plate maths is blocked.
   bool get platesChosen => _plates.isNotEmpty;
@@ -68,12 +70,12 @@ class AppStore extends ChangeNotifier {
   List<double> get plates => List.unmodifiable(_plates);
   PlateSet get plateSet => PlateSet(_plates);
 
-  /// The mode as the slider has it. Each exercise can put its own sets, reps and
-  /// rest on top: see [modeFor].
-  TrainingMode get baseMode => trainingModes[_modeIndex];
+  /// The mode as this exercise's slider has it, without the user's own sets, reps
+  /// and rest: see [modeFor].
+  TrainingMode baseModeFor(String exerciseId) => trainingModes[modeIndexFor(exerciseId)];
 
   /// The mode with this exercise's own sets, reps and rest applied.
-  TrainingMode modeFor(String exerciseId) => baseMode.tweaked(settingsFor(exerciseId).tweaks);
+  TrainingMode modeFor(String exerciseId) => baseModeFor(exerciseId).tweaked(settingsFor(exerciseId).tweaks);
 
   ExerciseSettings settingsFor(String exerciseId) => _settings[exerciseId] ?? const ExerciseSettings();
 
@@ -137,12 +139,8 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  Future<void> setMode(int index) async {
-    _modeIndex = index.clamp(0, trainingModes.length - 1);
-    _modeChosen = true;
-    notifyListeners();
-    await _prefs.setInt(_modeKey, _modeIndex);
-  }
+  Future<void> setMode(String exerciseId, int index) =>
+      saveSettings(exerciseId, settingsFor(exerciseId).withMode(index.clamp(0, trainingModes.length - 1)));
 
   Future<void> setPlates(Iterable<double> sizes) async {
     final next = sizes.toSet().where(plateSizesKg.contains).toList()..sort();

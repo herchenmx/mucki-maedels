@@ -28,31 +28,46 @@ Future<(AppStore, FakePlatform)> pump(
 }
 
 void main() {
-  testWidgets('start page explains that the data lives on the device', (tester) async {
+  testWidgets('start page: the explanation sits behind the (i) and closes on a tap outside', (tester) async {
     await pump(tester);
-    expect(find.text('Your data is yours'), findsOneWidget);
+    expect(find.text('Your data is yours - back it up'), findsOneWidget);
+    expect(find.textContaining('does not use databases'), findsNothing);
+    expect(find.text('Last backup: never'), findsOneWidget);
+    expect(find.text('Export'), findsOneWidget);
+    expect(find.text('Import'), findsOneWidget);
+    expect(tester.getCenter(find.text('Export')).dy, tester.getCenter(find.text('Import')).dy);
+    expect(find.byType(CheckboxListTile), findsNothing);
+
+    await tester.tap(find.byTooltip('About: Your data'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('does not use databases'), findsOneWidget);
     expect(find.textContaining('nothing leaves your device'), findsOneWidget);
-    expect(find.textContaining('every 7 days'), findsWidgets);
-    expect(find.text('Last backup: never'), findsOneWidget);
-    expect(find.text('Export backup'), findsOneWidget);
-    expect(find.text('Import backup'), findsOneWidget);
+    expect(find.textContaining('every 7 days'), findsOneWidget);
     expect(find.textContaining('promised to keep'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('does not use databases'), findsNothing);
+
+    await tester.tap(find.text('Backup reminder'));
+    await tester.pumpAndSettle();
     // Both reminders are the user's choice: off by default.
     expect(tester.widgetList<CheckboxListTile>(find.byType(CheckboxListTile)).map((c) => c.value), [false, false]);
+    await tester.tap(find.text('Remind me in the app every 7 days'));
+    await tester.pumpAndSettle();
+    expect(tester.widgetList<CheckboxListTile>(find.byType(CheckboxListTile)).map((c) => c.value), [true, false]);
   });
 
   testWidgets('a finished export counts, a cancelled one does not', (tester) async {
     final (store, fake) = await pump(tester);
     fake.outcome = SaveOutcome.cancelled;
-    await tester.tap(find.text('Export backup'));
+    await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
     expect(store.lastExport, isNull);
     expect(find.text('Export cancelled, so no backup was made.'), findsOneWidget);
     expect(fake.saved.single.$2, contains('"app": "mucki-maedels"'));
 
     fake.outcome = SaveOutcome.saved;
-    await tester.tap(find.text('Export backup'));
+    await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
     expect(store.lastExport, isNotNull);
     expect(find.text('Last backup: today (${store.lastExport!.day} ${[
@@ -65,14 +80,14 @@ void main() {
     final (store, fake) = await pump(tester);
     fake.outcome = SaveOutcome.unconfirmed;
 
-    await tester.tap(find.text('Export backup'));
+    await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
     expect(find.text('Did the file save?'), findsOneWidget);
     await tester.tap(find.text('No, or not sure'));
     await tester.pumpAndSettle();
     expect(store.lastExport, isNull);
 
-    await tester.tap(find.text('Export backup'));
+    await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
     await tester.tap(find.text("Yes, it's saved"));
     await tester.pumpAndSettle();
@@ -84,21 +99,21 @@ void main() {
     final other = await _backupJson(oneRm: 123);
 
     fake.pickResult = 'not json';
-    await tester.tap(find.text('Import backup'));
+    await tester.tap(find.text('Import'));
     await tester.pumpAndSettle();
     expect(find.textContaining('not a backup'), findsOneWidget);
     expect(store.settingsFor('b-squat-olympic-barbell').oneRmKg, 80);
 
     fake.pickResult = other;
     await tester.pumpAndSettle(const Duration(seconds: 5));
-    await tester.tap(find.text('Import backup'));
+    await tester.tap(find.text('Import'));
     await tester.pumpAndSettle();
     expect(find.text('Replace your data?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(store.settingsFor('b-squat-olympic-barbell').oneRmKg, 80);
 
-    await tester.tap(find.text('Import backup'));
+    await tester.tap(find.text('Import'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Replace my data'));
     await tester.pumpAndSettle();
@@ -131,6 +146,8 @@ void main() {
   testWidgets('notification reminder asks for permission and respects a refusal', (tester) async {
     final (store, fake) = await pump(tester);
     fake.permissionAfterAsk = 'denied';
+    await tester.tap(find.text('Backup reminder'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Send me a notification every 7 days'));
     await tester.pumpAndSettle();
     expect(store.remindNotify, isFalse);

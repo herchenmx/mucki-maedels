@@ -6,6 +6,7 @@ import '../domain/weights.dart';
 import '../platform/platform.dart';
 import 'backup_card.dart';
 import 'centered_body.dart';
+import 'app_sheet.dart';
 import 'exercise_form_page.dart';
 import 'exercise_page.dart';
 import 'section_card.dart';
@@ -73,7 +74,7 @@ class _ExerciseListPageState extends State<ExerciseListPage> {
         (last == null || DateTime.now().difference(last) >= const Duration(hours: 20))) {
       if (await platform.notify(
         'Time to back up your data',
-        'Your Mucki Mädels data only lives on this device. Open the app and tap Export backup.',
+        'Your Mucki Mädels data only lives on this device. Open the app and tap Export.',
       )) {
         await s.markNotified();
       }
@@ -138,27 +139,49 @@ class _ExerciseListPageState extends State<ExerciseListPage> {
   }
 
   /// An exercise name at the top level: used for exercises without variants and
-  /// for the family name above its variants, so both look identical.
-  Widget _nameRow(String name, String subtitle, {Exercise? tapTarget}) {
+  /// for families with variants, so both look identical.
+  Widget _nameRow(String name, String subtitle, {required VoidCallback onTap, Widget? trailing}) {
     return ListTile(
       contentPadding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
       leading: _badge(),
       title: Text(name, style: _nameStyle),
       subtitle: Text(subtitle),
-      trailing: tapTarget == null ? null : _oneRmLabel(tapTarget),
-      onTap: tapTarget == null ? null : () => _open(tapTarget),
+      trailing: trailing,
+      onTap: onTap,
     );
   }
 
-  /// A variant, indented under its family name and visibly smaller than it.
-  Widget _variantRow(Exercise e) {
-    return ListTile(
-      contentPadding: const EdgeInsets.only(left: 76, right: 16),
-      dense: true,
-      title: Text(e.variantLabel),
-      trailing: _oneRmLabel(e),
-      onTap: () => _open(e),
+  Widget _exerciseRow(Exercise e) => _nameRow(
+        e.name,
+        '${e.equipment.label} · ${e.muscle.label}',
+        onTap: () => _open(e),
+        trailing: _oneRmLabel(e),
+      );
+
+  /// Lets the user pick which variant of [family] they mean.
+  Future<void> _pickVariant(String family, List<Exercise> variants) async {
+    final picked = await showAppSheet<Exercise>(
+      context,
+      title: family,
+      builder: (ctx) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final e in variants)
+            ChoiceChip(
+              label: Text(_variantChipLabel(e)),
+              selected: false,
+              onSelected: (_) => Navigator.of(ctx).pop(e),
+            ),
+        ],
+      ),
     );
+    if (picked != null && mounted) _open(picked);
+  }
+
+  String _variantChipLabel(Exercise e) {
+    final oneRm = widget.store.settingsFor(e.id).oneRmKg;
+    return oneRm == null ? e.variantLabel : '${e.variantLabel} · 1RM ${formatKg(oneRm)} kg';
   }
 
   /// A group heading ("My exercises"): bigger than any exercise name below it.
@@ -237,23 +260,20 @@ class _ExerciseListPageState extends State<ExerciseListPage> {
                   if (custom.isNotEmpty) ...[
                     _groupHeader('My exercises'),
                     for (final e in custom)
-                      _card([_nameRow(e.name, '${e.equipment.label} · ${e.muscle.label}', tapTarget: e)]),
+                      _card([_exerciseRow(e)]),
                     if (families.isNotEmpty) _groupHeader('Built-in exercises'),
                   ],
                   for (final entry in families.entries)
                     if (entry.value.length == 1)
-                      _card([
-                        _nameRow(
-                          entry.value.single.name,
-                          '${entry.value.single.equipment.label} · ${entry.value.single.muscle.label}',
-                          tapTarget: entry.value.single,
-                        ),
-                      ])
+                      _card([_exerciseRow(entry.value.single)])
                     else
                       _card([
-                        _nameRow(entry.key, entry.value.first.muscle.label),
-                        for (final e in entry.value) _variantRow(e),
-                        const SizedBox(height: 6),
+                        _nameRow(
+                          entry.key,
+                          '${entry.value.first.muscle.label} · ${entry.value.length} variants',
+                          onTap: () => _pickVariant(entry.key, entry.value),
+                          trailing: const Icon(Icons.chevron_right),
+                        ),
                       ]),
                   if (all.isEmpty)
                     const Padding(

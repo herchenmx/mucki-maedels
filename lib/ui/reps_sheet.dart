@@ -46,7 +46,8 @@ class _RepsSheetState extends State<_RepsSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'The plan is ${widget.repMin}–${widget.repMax} reps. Tap what you did, or type a number if it was more or fewer.',
+          'The plan is ${widget.repMin == widget.repMax ? '${widget.repMin}' : '${widget.repMin}–${widget.repMax}'} reps. '
+          'Tap what you did, or type a number if it was more or fewer.',
           style: helperStyle(context),
         ),
         const SizedBox(height: 16),

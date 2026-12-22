@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 import 'package:material_ui/material_ui.dart';
 
 /// Warm "gym journal" look: cream paper (or deep plum at night), plum ink and
@@ -24,6 +25,8 @@ ColorScheme _scheme(Brightness b) {
     onPrimary: dark ? Palette.night : Colors.white,
     secondary: dark ? Palette.cream : Palette.plum,
     onSecondary: dark ? Palette.night : Palette.cream,
+    tertiary: dark ? const Color(0xFF6FCFC0) : const Color(0xFF1F7A6D),
+    onTertiary: dark ? Palette.night : Colors.white,
     error: dark ? const Color(0xFFFFB4AB) : const Color(0xFFB3261E),
     onError: dark ? const Color(0xFF690005) : Colors.white,
     errorContainer: dark ? const Color(0xFF5C1A17) : const Color(0xFFFFE1DC),
@@ -75,7 +78,8 @@ ThemeData buildTheme(Brightness brightness) {
     textTheme: text,
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-      TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+      // There is no back arrow: this one brings the swipe-from-the-left-edge gesture.
+      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
       TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
       TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
       TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),

@@ -87,7 +87,7 @@ async function remind() {
   const since = Math.max(state.lastExport || 0, state.baseline || 0);
   if (now - since < WEEK || now - (state.lastNotified || 0) < DAY) return;
   await self.registration.showNotification('Time to back up your data', {
-    body: 'Your Mucki Mädels data only lives on this device. Open the app and tap Export backup.',
+    body: 'Your Mucki Mädels data only lives on this device. Open the app and tap Export.',
     tag: 'backup-reminder',
     icon: 'icons/Icon-192.png',
   });

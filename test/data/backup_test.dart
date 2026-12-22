@@ -21,7 +21,7 @@ void main() {
       'b-squat-olympic-barbell',
       const ExerciseSettings(oneRmKg: 80, baseKg: 20, workingKg: 50, tweaks: ModeTweaks(sets: 5)),
     );
-    await a.setMode(3);
+    await a.setMode('b-squat-olympic-barbell', 3);
     await a.setBodyweight(55);
     await a.setPlates([5, 10]);
     await a.toggleStep('b-squat-olympic-barbell', 42, 's3', reps: 13);
@@ -31,7 +31,7 @@ void main() {
     await b.restore(Backup.parse(json));
     final s = b.settingsFor('b-squat-olympic-barbell');
     expect([s.oneRmKg, s.baseKg, s.workingKg, s.tweaks.sets], [80, 20, 50, 5]);
-    expect((b.modeIndex, b.modeChosen), (3, true));
+    expect((b.modeIndexFor('b-squat-olympic-barbell'), b.modeChosenFor('b-squat-olympic-barbell')), (3, true));
     expect(b.bodyweightKg, 55);
     expect(b.plates, [5, 10]);
     expect(b.doneSteps('b-squat-olympic-barbell', 42), {'s3': 13});
@@ -48,7 +48,7 @@ void main() {
     final empty = Backup.parse((await newStore(clock)).exportJson());
     await a.restore(empty);
     expect(a.bodyweightKg, isNull);
-    expect(a.modeChosen, isFalse);
+    expect(a.modeChosenFor('b-squat-olympic-barbell'), isFalse);
   });
 
   test('files that are not ours are refused with a reason', () {
