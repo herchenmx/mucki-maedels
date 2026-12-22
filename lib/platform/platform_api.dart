@@ -53,6 +53,9 @@ abstract class BackupPlatform {
   /// Opens the browser's install prompt. true = the user accepted.
   Future<bool> promptInstall();
 
+  /// Keeps the screen from switching off, where the browser can do that.
+  void keepScreenOn(bool on);
+
   /// Calls [callback] whenever the app returns to the foreground.
   void onAppVisible(void Function() callback);
 }

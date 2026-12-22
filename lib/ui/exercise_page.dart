@@ -17,6 +17,7 @@ import 'bodyweight_sheet.dart';
 import 'customise_sheet.dart';
 import 'centered_body.dart';
 import 'exercise_form_page.dart';
+import '../platform/platform.dart';
 import 'info_button.dart';
 import 'max_sheet.dart';
 import 'reps_sheet.dart';
@@ -41,6 +42,18 @@ class _ExercisePageState extends State<ExercisePage> {
 
   /// The running rest: which set started it and when it is over.
   ({String stepId, DateTime endsAt})? _rest;
+
+  /// The screen stays on for as long as a rest is running.
+  void _setRest(({String stepId, DateTime endsAt})? rest) {
+    platform.keepScreenOn(rest != null);
+    setState(() => _rest = rest);
+  }
+
+  @override
+  void dispose() {
+    if (_rest != null) platform.keepScreenOn(false);
+    super.dispose();
+  }
 
   AppStore get store => widget.store;
   String get exerciseId => widget.exerciseId;
@@ -95,15 +108,13 @@ class _ExercisePageState extends State<ExercisePage> {
     await store.toggleStep(exerciseId, sig, step.id, reps: reps);
     if (!mounted || !step.isSet) return;
     if (isDone) {
-      if (_rest?.stepId == step.id) setState(() => _rest = null);
+      if (_rest?.stepId == step.id) _setRest(null);
       return;
     }
     // The rest that follows this set on the timeline; none after the last one.
     final next = steps.indexOf(step) + 1;
     final seconds = next < steps.length ? steps[next].restSeconds : 0;
-    setState(() {
-      _rest = seconds > 0 ? (stepId: step.id, endsAt: restClock().add(Duration(seconds: seconds))) : null;
-    });
+    _setRest(seconds > 0 ? (stepId: step.id, endsAt: restClock().add(Duration(seconds: seconds))) : null);
     final done = store.doneSteps(exerciseId, sig);
     if (steps.any((x) => x.isSet && !done.containsKey(x.id))) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -324,7 +335,7 @@ class _ExercisePageState extends State<ExercisePage> {
                                 : 'Light enough to go straight into your normal sets.',
                             onToggle: (step) => _toggleStep(context, sig, steps, step, done.containsKey(step.id)),
                             onReset: () {
-                              setState(() => _rest = null);
+                              _setRest(null);
                               store.resetWorkout(ex.id);
                             },
                           ),
@@ -359,7 +370,7 @@ class _ExercisePageState extends State<ExercisePage> {
                     child: RestTimer(
                       key: ValueKey(rest.endsAt),
                       endsAt: rest.endsAt,
-                      onDone: () => setState(() => _rest = null),
+                      onDone: () => _setRest(null),
                     ),
                   ),
                 ),

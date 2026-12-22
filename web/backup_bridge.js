@@ -4,6 +4,13 @@
 // backup file, asking the browser to keep our storage, and reminder notifications.
 // Everything here is best-effort and never throws into the app.
 window.muckiBackup = {
+  // Keeps the screen on (while a rest timer runs). Where the browser cannot, nothing happens.
+  keepAwake(on) {
+    wantAwake = on;
+    if (on) requestWakeLock();
+    else releaseWakeLock();
+  },
+
   // Saves [text] as a file. Resolves to:
   //  'saved'       the browser finished writing (save dialog / share sheet completed)
   //  'cancelled'   the user closed the dialog
@@ -185,6 +192,34 @@ window.muckiBackup = {
     }
   },
 };
+
+// The browser drops a wake lock when the app goes to the background, so ask again on return.
+let wantAwake = false;
+let wakeLock = null;
+
+async function requestWakeLock() {
+  if (wakeLock || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    if (!wantAwake || wakeLock) return void lock.release();
+    wakeLock = lock;
+    lock.addEventListener('release', () => {
+      if (wakeLock === lock) wakeLock = null;
+    });
+  } catch (e) {
+    // Battery saver or not allowed: the timer works without it.
+  }
+}
+
+function releaseWakeLock() {
+  const lock = wakeLock;
+  wakeLock = null;
+  if (lock) lock.release().catch(() => {});
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (wantAwake) requestWakeLock();
+});
 
 // Chrome fires this early; keep the event so the install button can use it later.
 window.addEventListener('beforeinstallprompt', (e) => {

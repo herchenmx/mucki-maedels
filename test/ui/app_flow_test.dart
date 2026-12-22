@@ -8,6 +8,9 @@ import 'package:mucki_maedels/ui/rest_timer.dart';
 import 'package:mucki_maedels/ui/section_card.dart';
 import 'package:mucki_maedels/ui/workout_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mucki_maedels/platform/platform.dart';
+
+import '../fake_platform.dart';
 
 const allPlates = ['0.25', '0.5', '1.0', '2.5', '5.0', '10.0', '15.0', '20.0', '25.0'];
 
@@ -669,6 +672,8 @@ void main() {
   testWidgets('ticking a set starts the rest countdown, which goes away when done', (tester) async {
     var now = DateTime(2026, 12, 22, 10);
     restClock = () => now;
+    final fake = FakePlatform();
+    platform = fake;
     addTearDown(() => restClock = DateTime.now);
     Future<void> pass(int seconds) async {
       now = now.add(Duration(seconds: seconds));
@@ -692,17 +697,28 @@ void main() {
 
     await doSet('Warmup set #1');
     expect(find.text('Rest 1:00'), findsOneWidget);
+    expect(fake.screenOn, isTrue);
     expect(tester.getCenter(find.byKey(restTimerKey)).dx, 400); // top centre
     expect(tester.getCenter(find.byKey(restTimerKey)).dy, lessThan(80));
     await pass(59);
     expect(find.text('Rest 0:01'), findsOneWidget);
     await pass(2);
     expect(find.byKey(restTimerKey), findsNothing);
+    expect(fake.screenOn, isFalse);
 
     await doSet('Normal set #1 of 4');
     expect(find.text('Rest 1:30'), findsOneWidget);
     await tick(tester, 'Normal set #1 of 4'); // unticking cancels it
     expect(find.byKey(restTimerKey), findsNothing);
+    expect(fake.screenOn, isFalse);
+
+    // Leaving the page lets the screen sleep again.
+    await doSet('Normal set #2 of 4');
+    expect(fake.screenOn, isTrue);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    expect(fake.screenOn, isFalse);
+    await openExercise(tester, 'squat', 'Squat', 'Olympic barbell');
 
     await doSet('Normal set #4 of 4'); // nothing comes after the last set
     expect(find.byKey(restTimerKey), findsNothing);

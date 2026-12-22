@@ -60,6 +60,10 @@ class FakePlatform implements BackupPlatform {
 
   @override
   String get deviceInfo => 'TestBrowser/1.0';
+  bool screenOn = false;
+
+  @override
+  void keepScreenOn(bool on) => screenOn = on;
   @override
   void onAppVisible(void Function() callback) {}
 }

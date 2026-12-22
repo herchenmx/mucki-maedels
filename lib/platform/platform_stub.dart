@@ -36,5 +36,7 @@ class StubPlatform implements BackupPlatform {
   @override
   Future<bool> promptInstall() async => false;
   @override
+  void keepScreenOn(bool on) {}
+  @override
   void onAppVisible(void Function() callback) {}
 }

@@ -15,6 +15,7 @@ extension type _Bridge._(JSObject _) implements JSObject {
   external JSPromise<JSString> requestNotif();
   external JSPromise<JSBoolean> notify(String title, String body);
   external JSPromise<JSAny?> syncState(bool enabled, double? lastExport, double baseline, double? lastNotified);
+  external void keepAwake(bool on);
   external void onVisible(JSFunction callback);
   external void open(String url);
   external String device();
@@ -91,6 +92,9 @@ class WebPlatform implements BackupPlatform {
 
   @override
   Future<bool> promptInstall() async => (await _bridge?.promptInstall().toDart)?.toDart ?? false;
+
+  @override
+  void keepScreenOn(bool on) => _bridge?.keepAwake(on);
 
   @override
   void onAppVisible(void Function() callback) => _bridge?.onVisible(callback.toJS);
