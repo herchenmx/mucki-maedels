@@ -20,7 +20,7 @@ void main() {
   testWidgets('installed: straight into the app, no gate', (tester) async {
     await pump(tester, (f) => f.installed = true);
     expect(find.text('Install the app first'), findsNothing);
-    expect(find.text('Your data is yours'), findsOneWidget);
+    expect(find.text('Your data is yours - back it up'), findsOneWidget);
   });
 
   testWidgets('browser tab on iPhone: install steps, with the data warning', (tester) async {
@@ -35,7 +35,7 @@ void main() {
     expect(find.textContaining('Tap the Share button'), findsOneWidget);
     expect(find.textContaining('Open this page in Safari and try again'), findsOneWidget); // only as a fallback
     expect(find.text('Install app'), findsNothing); // Safari cannot open an install prompt
-    expect(find.text('Your data is yours'), findsNothing); // the app itself is not shown
+    expect(find.text('Your data is yours - back it up'), findsNothing); // the app itself is not shown
   });
 
   testWidgets('Android: an install button when the browser offers it, steps otherwise', (tester) async {
@@ -64,6 +64,6 @@ void main() {
     await tester.tap(find.text('Continue in the browser anyway'));
     await tester.pumpAndSettle();
     expect(find.text('Install the app first'), findsNothing);
-    expect(find.text('Your data is yours'), findsOneWidget);
+    expect(find.text('Your data is yours - back it up'), findsOneWidget);
   });
 }

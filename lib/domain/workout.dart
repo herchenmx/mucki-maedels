@@ -16,6 +16,7 @@ class WorkoutStep {
     this.loadKg = 0,
     this.reps = 0,
     this.repMax,
+    this.number = 0,
   });
 
   final String id;
@@ -36,8 +37,11 @@ class WorkoutStep {
   /// Weight moved when this set is done with [doneReps] reps (0 = as planned).
   double volumeKg([int doneReps = 0]) => loadKg * (doneReps > 0 ? doneReps : reps);
 
-  /// Normal sets ask how many reps were done when ticked.
-  bool get asksReps => kind == StepKind.normal;
+  /// Every set, warmup or normal, asks how many reps were done when ticked.
+  bool get asksReps => isSet;
+
+  /// Position among the normal sets (1-based), 0 for everything else.
+  final int number;
 
   bool get isSet => kind == StepKind.warmup || kind == StepKind.normal;
 }
@@ -117,7 +121,7 @@ List<WorkoutStep> buildWorkout({
   }
 
   final steps = <WorkoutStep>[];
-  void add(StepKind kind, String title, String detail, {double load = 0, int reps = 0, int? repMax}) => steps.add(
+  void add(StepKind kind, String title, String detail, {double load = 0, int reps = 0, int? repMax, int number = 0}) => steps.add(
     WorkoutStep(
       id: 's${steps.length}',
       kind: kind,
@@ -126,6 +130,7 @@ List<WorkoutStep> buildWorkout({
       loadKg: load,
       reps: reps,
       repMax: repMax,
+      number: number,
     ),
   );
 
@@ -153,6 +158,7 @@ List<WorkoutStep> buildWorkout({
       load: set.kg * copies,
       reps: set.reps,
       repMax: set.kind == StepKind.normal ? mode.repMax : null,
+      number: set.kind == StepKind.normal ? set.number : 0,
     );
   }
   return steps;

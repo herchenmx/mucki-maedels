@@ -4,6 +4,7 @@ import '../data/app_store.dart';
 import '../data/backup.dart';
 import '../platform/platform.dart';
 import 'app_sheet.dart';
+import 'info_button.dart';
 import 'section_card.dart';
 
 /// "5 days ago (18 Dec)"
@@ -104,8 +105,8 @@ Future<void> runImport(BuildContext context, AppStore store) async {
   messenger.showSnackBar(const SnackBar(content: Text('Backup imported.')));
 }
 
-/// The note at the top of the start page: where the data lives, the export / import
-/// buttons, when the last backup went through, and the reminder choices.
+/// The card at the top of the start page: export / import, when the last backup
+/// went through, and the way to the reminder choices. The explanation sits behind (i).
 class BackupCard extends StatefulWidget {
   const BackupCard({super.key, required this.store});
 
@@ -117,7 +118,6 @@ class BackupCard extends StatefulWidget {
 
 class _BackupCardState extends State<BackupCard> {
   bool? _persisted;
-  String? _notifyHint;
 
   @override
   void initState() {
@@ -126,6 +126,83 @@ class _BackupCardState extends State<BackupCard> {
       if (mounted) setState(() => _persisted = v);
     });
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final now = DateTime.now();
+    final due = store.backupDue;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+      child: SectionCard(
+        title: 'Your data is yours - back it up',
+        isError: due,
+        trailing: InfoButton(
+          title: 'Your data',
+          paragraphs: [
+            'This app does not use databases. Your data is yours: nothing leaves your device.',
+            'This means you need to regularly export your data to back it up. If you like, we can send you '
+                'notification reminders and/or display reminders, which we would send every 7 days.',
+            if (_persisted != null)
+              _persisted!
+                  ? 'Your browser has promised to keep this data and not delete it on its own.'
+                  : 'Your browser has not promised to keep this data. It may delete it, so back it up.',
+          ],
+        ),
+        children: [
+          Text(
+            due
+                ? 'Last backup: ${describeBackupAge(store.lastExport, now)}. Time for a new one!'
+                : 'Last backup: ${describeBackupAge(store.lastExport, now)}',
+            style: emphasisStyle(context),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => runExport(context, store),
+                  icon: const Icon(Icons.file_upload_outlined),
+                  label: const Text('Export'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => runImport(context, store),
+                  icon: const Icon(Icons.file_download_outlined),
+                  label: const Text('Import'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: () => showAppSheet<void>(
+              context,
+              title: 'Backup reminder',
+              builder: (_) => _ReminderSheet(store: store),
+            ),
+            icon: const Icon(Icons.notifications_outlined),
+            label: const Text('Backup reminder'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReminderSheet extends StatefulWidget {
+  const _ReminderSheet({required this.store});
+
+  final AppStore store;
+
+  @override
+  State<_ReminderSheet> createState() => _ReminderSheetState();
+}
+
+class _ReminderSheetState extends State<_ReminderSheet> {
+  String? _notifyHint;
 
   Future<void> _toggleNotify(bool on) async {
     final store = widget.store;
@@ -136,11 +213,10 @@ class _BackupCardState extends State<BackupCard> {
     final permission = platform.notificationPermission == 'granted'
         ? 'granted'
         : await platform.requestNotificationPermission();
-    if (!mounted) return;
     if (permission == 'granted') {
-      setState(() => _notifyHint = null);
+      if (mounted) setState(() => _notifyHint = null);
       await store.setReminders(notify: true);
-    } else {
+    } else if (mounted) {
       setState(
         () => _notifyHint = permission == 'unsupported'
             ? "This browser can't show notifications here. The in-app reminder works everywhere."
@@ -152,64 +228,12 @@ class _BackupCardState extends State<BackupCard> {
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
-    final scheme = Theme.of(context).colorScheme;
-    final now = DateTime.now();
-    final due = store.backupDue;
-    final bold = TextStyle(fontWeight: FontWeight.w700, color: scheme.onSurface);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-      child: SectionCard(
-        title: 'Your data is yours',
-        isError: due,
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text.rich(
-            TextSpan(
-              children: [
-                const TextSpan(
-                  text: 'This app does not use databases. Your data is yours: nothing leaves your device. ',
-                ),
-                const TextSpan(text: 'This means '),
-                TextSpan(text: 'you need to regularly export your data to back it up', style: bold),
-                const TextSpan(
-                  text:
-                      '. If you like, we can send you notification reminders and/or display reminders, '
-                      'which we would send every 7 days.',
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            due
-                ? 'Last backup: ${describeBackupAge(store.lastExport, now)}. Time for a new one!'
-                : 'Last backup: ${describeBackupAge(store.lastExport, now)}',
-            style: emphasisStyle(context),
-          ),
-          if (_persisted != null)
-            Text(
-              _persisted!
-                  ? 'Your browser has promised to keep this data and not delete it on its own.'
-                  : 'Your browser has not promised to keep this data. It may delete it, so back it up.',
-              style: helperStyle(context),
-            ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              FilledButton.icon(
-                onPressed: () => runExport(context, store),
-                icon: const Icon(Icons.file_upload_outlined),
-                label: const Text('Export backup'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => runImport(context, store),
-                icon: const Icon(Icons.file_download_outlined),
-                label: const Text('Import backup'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,

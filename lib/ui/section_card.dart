@@ -66,15 +66,14 @@ class SectionCard extends StatelessWidget {
   }
 }
 
-/// The small "Edit" action every card uses.
+/// The small pencil every card uses to change its value.
 class EditButton extends StatelessWidget {
-  const EditButton({super.key, required this.onPressed, this.label = 'Edit'});
+  const EditButton({super.key, required this.onPressed});
 
   final VoidCallback onPressed;
-  final String label;
 
   @override
   Widget build(BuildContext context) {
-    return TextButton.icon(onPressed: onPressed, icon: const Icon(Icons.edit, size: 18), label: Text(label));
+    return IconButton(tooltip: 'Edit', onPressed: onPressed, icon: const Icon(Icons.edit, size: 20));
   }
 }

@@ -37,7 +37,9 @@ void main() {
 
     await tester.enterText(find.byType(TextField).first, 'squat');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Olympic barbell').first);
+    await tester.tap(find.text('Squat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Olympic barbell'));
     await tester.pumpAndSettle();
     expect(find.text('Your max'), findsOneWidget); // on the exercise page now
     expect(bubble(), findsOneWidget);

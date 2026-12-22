@@ -59,7 +59,7 @@ void main() {
     expect(sets.first.repMax, 15);
   });
 
-  test('only normal sets ask for reps', () {
+  test('every set asks for reps, normal sets are numbered', () {
     final steps = buildWorkout(
       equipment: Equipment.barbell,
       baseKg: 20,
@@ -68,8 +68,8 @@ void main() {
       mode: mode,
       plateSet: PlateSet([10, 20]),
     );
-    expect(steps.where((s) => s.asksReps).map((s) => s.kind).toSet(), {StepKind.normal});
-    expect(steps.where((s) => s.kind == StepKind.warmup).single.asksReps, isFalse);
+    expect(steps.where((s) => s.asksReps).map((s) => s.kind).toSet(), {StepKind.warmup, StepKind.normal});
+    expect(steps.where((s) => s.kind == StepKind.normal).map((s) => s.number), [1, 2, 3]);
   });
 
   test('dumbbells count both and machines have no plate maths', () {
