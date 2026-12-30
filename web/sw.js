@@ -11,8 +11,8 @@
 // - fetch: cache-first; anything else that is missing is fetched once and cached.
 // - BUILD_ID is stamped by the Build workflow, so every release is a new cache
 //   and a new service worker. The old cache is removed when the new one takes
-//   over, which happens after all app windows were closed (no skipWaiting: a
-//   running session must never lose the hashed files it was started with).
+//   over, which happens after all app windows were closed, or when the user taps
+//   "Update" (never on its own: a running session must not lose its files).
 const BUILD_ID = '__BUILD_ID__';
 const PREFIX = 'mucki-';
 const CACHE = PREFIX + BUILD_ID;
@@ -33,6 +33,11 @@ self.addEventListener('install', (event) => {
       await Promise.all(urls.map((u) => cache.add(new Request(u, { cache: 'reload' }))));
     })(),
   );
+});
+
+// The "Update" button in the app (backup_bridge.js). Only the user triggers this.
+self.addEventListener('message', (event) => {
+  if (event.data === 'skipWaiting') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {

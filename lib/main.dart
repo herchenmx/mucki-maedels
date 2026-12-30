@@ -5,6 +5,7 @@ import 'theme.dart';
 import 'ui/exercise_list_page.dart';
 import 'ui/feedback_button.dart';
 import 'ui/install_gate.dart';
+import 'ui/update_banner.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +31,9 @@ class _MuckiAppState extends State<MuckiApp> {
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       navigatorKey: _navigatorKey,
-      builder: (context, child) => FeedbackLayer(navigatorKey: _navigatorKey, child: child!),
+      builder: (context, child) => UpdateLayer(
+        child: FeedbackLayer(navigatorKey: _navigatorKey, child: child!),
+      ),
       home: InstallGate(child: ExerciseListPage(store: widget.store)),
     );
   }

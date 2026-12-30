@@ -66,4 +66,10 @@ class FakePlatform implements BackupPlatform {
   void keepScreenOn(bool on) => screenOn = on;
   @override
   void onAppVisible(void Function() callback) {}
+  void Function()? updateReady;
+  int updatesApplied = 0;
+  @override
+  void onUpdateReady(void Function() callback) => updateReady = callback;
+  @override
+  void applyUpdate() => updatesApplied++;
 }

@@ -18,6 +18,8 @@ extension type _Bridge._(JSObject _) implements JSObject {
   external void keepAwake(bool on);
   external void onVisible(JSFunction callback);
   external void open(String url);
+  external void onUpdateReady(JSFunction callback);
+  external void applyUpdate();
   external String device();
   external bool isInstalled();
   external String platformKind();
@@ -70,6 +72,12 @@ class WebPlatform implements BackupPlatform {
         )
         .toDart;
   }
+
+  @override
+  void onUpdateReady(void Function() callback) => _bridge?.onUpdateReady(callback.toJS);
+
+  @override
+  void applyUpdate() => _bridge?.applyUpdate();
 
   @override
   Future<void> openUrl(String url) async => _bridge?.open(url);

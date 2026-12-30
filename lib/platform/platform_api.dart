@@ -37,6 +37,12 @@ abstract class BackupPlatform {
     required DateTime? lastNotified,
   });
 
+  /// Calls [callback] when a new version of the app is downloaded and waiting.
+  void onUpdateReady(void Function() callback);
+
+  /// Switches to that version. The page reloads.
+  void applyUpdate();
+
   /// Opens a link (the mailto: link of the feedback) in the phone's own app.
   Future<void> openUrl(String url);
 

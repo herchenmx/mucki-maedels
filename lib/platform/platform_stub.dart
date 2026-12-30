@@ -39,4 +39,8 @@ class StubPlatform implements BackupPlatform {
   void keepScreenOn(bool on) {}
   @override
   void onAppVisible(void Function() callback) {}
+  @override
+  void onUpdateReady(void Function() callback) {}
+  @override
+  void applyUpdate() {}
 }

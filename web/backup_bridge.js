@@ -146,6 +146,36 @@ window.muckiBackup = {
     });
   },
 
+  // Calls [callback] when a new version has been downloaded and is waiting.
+  async onUpdateReady(callback) {
+    try {
+      if (!('serviceWorker' in navigator)) return;
+      const reg = await navigator.serviceWorker.ready;
+      // Without an active worker this is the first install, not an update.
+      const check = () => {
+        if (reg.active && reg.waiting) callback();
+      };
+      const watch = (worker) => worker && worker.addEventListener('statechange', check);
+      reg.addEventListener('updatefound', () => watch(reg.installing));
+      watch(reg.installing);
+      check();
+      // An installed app can stay open for days: look again when it comes back.
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) reg.update().catch(() => {});
+      });
+    } catch (e) {
+      // no service worker here: nothing to update
+    }
+  },
+
+  // Switches to the waiting version and reloads the page.
+  async applyUpdate() {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg || !reg.waiting) return window.location.reload(); // another tab already switched
+    navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), { once: true });
+    reg.waiting.postMessage('skipWaiting');
+  },
+
   // Opens a mailto: link: the phone or computer picks the mail app.
   open(url) {
     if (url.startsWith('mailto:')) window.location.href = url;

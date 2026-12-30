@@ -65,7 +65,7 @@ Use conventional commits: `feat:`, `fix:`, `ci:`, `chore:`, `refactor:`, `test:`
 ## Offline support (this repo only — not managed by the setup script)
 - Flutter's own service worker is a stub that unregisters itself, so offline comes from `web/sw.js`, registered in `web/index.html`. `web/flutter_bootstrap.js` deliberately passes no `serviceWorkerSettings`; do not add them back (two workers would fight over one scope).
 - The Build workflow builds with `--no-web-resources-cdn --web-content-hash` and replaces `__BUILD_ID__` in `sw.js` with the version and commit. Never commit a stamped value, and keep the build step that fails when the stamp is missing.
-- `sw.js` precaches the app shell and only the two normal CanvasKit variants (`canvaskit/` and `canvaskit/chromium/`), cache-first, one cache per build. A new build takes over only after every app window was closed.
+- `sw.js` precaches the app shell and only the two normal CanvasKit variants (`canvaskit/` and `canvaskit/chromium/`), cache-first, one cache per build. A new build takes over after every app window was closed, or when the user taps "Update" in the banner (`lib/ui/update_banner.dart`).
 - To test: `flutter build web --no-web-resources-cdn --web-content-hash --base-href /<repo>/`, stamp `sw.js`, serve it under `/<repo>/`, load it once in Chromium, then reload with the network off (Playwright `context.setOffline(true)`).
 - Offline has only been verified in Chromium. iOS Safari is untested (it may evict cached files and data).
 
